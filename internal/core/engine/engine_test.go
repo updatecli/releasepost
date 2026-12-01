@@ -253,6 +253,26 @@ func TestRun(t *testing.T) {
 			},
 		},
 		{
+			name:    "files generated before an index error are kept with clean",
+			runners: []runner.Runner{fakeRunner{changelogs: testChangelogs}},
+			formats: []changelog.ConfigFormat{
+				{Extension: "markdown"},
+				{Extension: "asciidoc", IndexFileTemplate: "{{ .Missing"},
+			},
+			untracked: []string{"changelogs/old.md"},
+			clean:     true,
+			wantFiles: map[int][]string{
+				0: {"changelogs/v0.1.0.adoc", "changelogs/v0.1.0.md", "changelogs/v0.2.0.adoc", "changelogs/v0.2.0.md", "index.md"},
+			},
+			wantStates: map[string]string{
+				"0/changelogs/v0.1.0.adoc": result.CREATEDSTATE,
+				"0/changelogs/v0.1.0.md":   result.CREATEDSTATE,
+				"0/changelogs/v0.2.0.adoc": result.CREATEDSTATE,
+				"0/changelogs/v0.2.0.md":   result.CREATEDSTATE,
+				"0/index.md":               result.CREATEDSTATE,
+			},
+		},
+		{
 			// Init skips changelogs whose runner cannot be created, which leaves
 			// fewer runners than changelog configurations.
 			name:    "changelogs without a runner are skipped",

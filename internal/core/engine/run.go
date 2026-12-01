@@ -30,10 +30,11 @@ func (e *Engine) Run(cleanRun bool) error {
 			continue
 		}
 
+		// Files may have been written even when some index files failed,
+		// so the result is always updated to keep the clean mode from removing them.
 		err = e.config.Changelogs[i].SaveIndexToDisk(changelogs)
 		if err != nil {
 			fmt.Printf("unable to save changelog index to disk: %v\n", err.Error())
-			continue
 		}
 
 		err = result.ChangelogResult.UpdateResult(&e.result)

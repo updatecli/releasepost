@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 )
@@ -184,6 +185,9 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 		return err
 	}
 
+	// Errors are collected so a failing format doesn't prevent the other ones from being generated.
+	var errs []error
+
 	for _, format := range c.Formats {
 		var err error
 
@@ -193,21 +197,20 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 
 		data.FrontMatters, err = renderFrontMatters(data, format.IndexFrontMatters)
 		if err != nil {
-			fmt.Printf("rendering front matters: %v\n", err)
+			errs = append(errs, fmt.Errorf("rendering %s index front matters: %w", format.Extension, err))
 			continue
 		}
 
 		switch format.Extension {
 		case nameAsciidoc:
-
-			indexFileName := format.IndexFileName + ".adoc"
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".adoc")
 			indexTemplate := format.indexTemplate(indexAsciidocTemplate, changelogAsciidocTemplate)
-			if err := toIndexAsciidocFile(data, filepath.Join(c.Dir, indexFileName), indexTemplate); err != nil {
-				fmt.Printf("creating index asciidoc file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
+			if err := toIndexAsciidocFile(data, indexFileName, indexTemplate); err != nil {
+				errs = append(errs, fmt.Errorf("creating index asciidoc file %s: %w", indexFileName, err))
 			}
 
 		case nameJson:
-			indexFileName := format.IndexFileName + ".json"
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".json")
 
 			/*
 				With the release layout, the index only contains the bare minimum
@@ -226,24 +229,21 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 			data.Latest = data.Changelogs[0]
 			data.FrontMatters = ""
 
-			if err = toJsonFile(data, filepath.Join(c.Dir, indexFileName)); err != nil {
-				fmt.Printf("creating index json file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
-				continue
+			if err := toJsonFile(data, indexFileName); err != nil {
+				errs = append(errs, fmt.Errorf("creating index json file %s: %w", indexFileName, err))
 			}
 
 		case nameMarkdown:
-			indexFileName := format.IndexFileName + ".md"
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".md")
 			indexTemplate := format.indexTemplate(indexMarkdownTemplate, changelogMarkdownTemplate)
-			if err := toIndexMarkdownFile(data, filepath.Join(c.Dir, indexFileName), indexTemplate); err != nil {
-				fmt.Printf("creating index markdown file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
-				continue
+			if err := toIndexMarkdownFile(data, indexFileName, indexTemplate); err != nil {
+				errs = append(errs, fmt.Errorf("creating index markdown file %s: %w", indexFileName, err))
 			}
 
 		default:
 			fmt.Printf("unknown changelog format %q\n", format.Extension)
-			continue
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }

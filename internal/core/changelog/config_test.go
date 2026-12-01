@@ -344,12 +344,39 @@ func TestSaveToDisk(t *testing.T) {
 
 func TestSaveIndexToDisk(t *testing.T) {
 	tests := []struct {
-		name         string
-		formats      []ConfigFormat
-		changelogs   []Spec
+		name       string
+		formats    []ConfigFormat
+		changelogs []Spec
+		// setup prepares the output directory before generating the index files.
+		setup        func(t *testing.T, dir string)
 		wantContains map[string][]string
+		wantErr      []string
 		knownBug     string
 	}{
+		{
+			name: "a failing format doesn't stop the other ones",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog, IndexFileTemplate: "{{ .Missing"},
+				{Extension: "json", Layout: LayoutChangelog, IndexFrontMatters: "{{ .Missing"},
+				{Extension: "asciidoc", Layout: LayoutChangelog},
+			},
+			wantContains: map[string][]string{
+				"CHANGELOG.adoc": {"= Changelog"},
+			},
+			wantErr: []string{"creating index markdown file", "rendering json index front matters"},
+		},
+		{
+			name:    "write errors are reported",
+			formats: []ConfigFormat{{Extension: "json", Layout: LayoutChangelog}},
+			setup: func(t *testing.T, dir string) {
+				// A directory where the file should be makes creating the file fail.
+				if err := os.Mkdir(filepath.Join(dir, "CHANGELOG.json"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantContains: map[string][]string{},
+			wantErr:      []string{"creating index json file"},
+		},
 		{
 			name:    "one index per format",
 			formats: []ConfigFormat{{Extension: "markdown"}, {Extension: "asciidoc"}, {Extension: "json", IndexFileName: "_index"}},
@@ -452,8 +479,21 @@ func TestSaveIndexToDisk(t *testing.T) {
 				changelogs = testChangelogs
 			}
 
-			if err := c.SaveIndexToDisk(changelogs); err != nil {
+			if tc.setup != nil {
+				tc.setup(t, dir)
+			}
+
+			err := c.SaveIndexToDisk(changelogs)
+			if len(tc.wantErr) == 0 && err != nil {
 				t.Fatalf("SaveIndexToDisk() unexpected error: %v", err)
+			}
+			if len(tc.wantErr) > 0 && err == nil {
+				t.Fatalf("SaveIndexToDisk() error = nil, want %q", tc.wantErr)
+			}
+			for _, want := range tc.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("SaveIndexToDisk() error = %v, want it to contain %q", err, want)
+				}
 			}
 
 			assertFiles(t, dir, ".", tc.wantContains)
