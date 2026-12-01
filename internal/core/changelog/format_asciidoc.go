@@ -83,7 +83,9 @@ func toAsciidocFile(data ReleaseData, filename string, fileTemplate string) erro
 		fileTemplate = asciidocTemplate
 	}
 
-	tmpl, err := template.New("asciidoc").Parse(fileTemplate)
+	tmpl, err := template.New("asciidoc").
+		Funcs(sprig.FuncMap()).
+		Parse(fileTemplate)
 	if err != nil {
 		return fmt.Errorf("parsing template: %v", err)
 	}

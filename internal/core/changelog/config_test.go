@@ -266,6 +266,19 @@ func TestSaveToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "every release file template can use sprig functions",
+			formats: []ConfigFormat{
+				{Extension: "markdown", FileTemplate: "{{ .Changelog.Tag | upper }}"},
+				{Extension: "asciidoc", FileTemplate: "{{ .Changelog.Tag | upper }}"},
+			},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.md":   {"V0.1.0"},
+				"changelogs/v0.2.0.md":   {"V0.2.0"},
+				"changelogs/v0.1.0.adoc": {"V0.1.0"},
+				"changelogs/v0.2.0.adoc": {"V0.2.0"},
+			},
+		},
+		{
 			name:         "unknown format is ignored",
 			formats:      []ConfigFormat{{Extension: "rst"}},
 			wantContains: map[string][]string{},
