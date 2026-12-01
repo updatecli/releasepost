@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/shurcooL/githubv4"
+	"github.com/updatecli/releasepost/internal/plugins/release"
 	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
 )
 
@@ -141,9 +142,8 @@ func newTestGithub(t *testing.T, client *fakeClient, releaseType ReleaseType, fi
 			Repository: "app",
 			URL:        "https://github.com",
 		},
-		client:        client,
-		releaseType:   releaseType,
-		versionFilter: f,
+		client: client,
+		filter: release.Filter{Type: releaseType, Version: f},
 	}
 }
 
@@ -277,8 +277,8 @@ func TestNew(t *testing.T) {
 			if !reflect.DeepEqual(g.Spec, tc.wantSpec) {
 				t.Errorf("Spec = %+v, want %+v", g.Spec, tc.wantSpec)
 			}
-			if g.releaseType != tc.wantReleaseType {
-				t.Errorf("releaseType = %+v, want %+v", g.releaseType, tc.wantReleaseType)
+			if g.filter.Type != tc.wantReleaseType {
+				t.Errorf("release type = %+v, want %+v", g.filter.Type, tc.wantReleaseType)
 			}
 			if g.client == nil {
 				t.Errorf("client is nil")
@@ -368,28 +368,6 @@ func TestSpecValidate(t *testing.T) {
 			}
 			if len(errs) != 1 || errs[0].Error() != tc.wantErr {
 				t.Errorf("validate() = %v, want [%s]", errs, tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestReleaseTypeInit(t *testing.T) {
-	tests := []struct {
-		name string
-		in   ReleaseType
-		want ReleaseType
-	}{
-		{name: "zero value defaults to stable releases", in: ReleaseType{}, want: ReleaseType{Release: true}},
-		{name: "draft is kept", in: ReleaseType{Draft: true}, want: ReleaseType{Draft: true}},
-		{name: "latest is kept", in: ReleaseType{Latest: true}, want: ReleaseType{Latest: true}},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			r := tc.in
-			r.Init()
-			if r != tc.want {
-				t.Errorf("Init() = %+v, want %+v", r, tc.want)
 			}
 		})
 	}
