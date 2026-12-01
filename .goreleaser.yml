@@ -9,7 +9,8 @@ archives:
       {{- else }}{{ .Arch }}{{ end }}
     format_overrides:
       - goos: windows
-        format: zip
+        formats:
+          - zip
     files:
       - README.md
       - LICENSE
@@ -27,6 +28,9 @@ builds:
   - id: releasepost
     main: ./main.go
     binary: releasepost
+    env:
+      # A static binary, which the distroless image requires.
+      - CGO_ENABLED=0
     ldflags:
       - -w -s
       - -X "github.com/updatecli/releasepost/internal/core/version.BuildTime={{.Date}}"
@@ -144,7 +148,7 @@ nfpms:
         file_info:
           mode: 0644
       - src: ./completions/releasepost.zsh
-        dst: /usr/share/zsh/vendor-completions/_releastpost
+        dst: /usr/share/zsh/vendor-completions/_releasepost
         file_info:
           mode: 0644
       - src: ./manpages/releasepost.1.gz
@@ -157,7 +161,7 @@ nfpms:
           mode: 0644
 
 snapshot:
-  name_template: "{{ .Tag }}-next"
+  version_template: "{{ .Tag }}-next"
 
 sboms:
   - artifacts: archive

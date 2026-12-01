@@ -23,3 +23,6 @@ go.work
 bin
 dist
 manpages
+
+# Coverage report written by make test
+coverage.txt

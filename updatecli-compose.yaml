@@ -16,6 +16,12 @@ policies:
       name: "deps: bump golangci-lint in GitHub workflows"
       pipelineid: golangci-lint
 
+  - name: Update Dockerfile base image
+    id: dockerfile
+    policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.10.0@sha256:f43897fa3352cffb268c2a60790368b521e318ea32305d2c450aa941b598ea3a
+    valuesinline:
+      pipelineid: dockerfile
+
   - name: Update GitHub actions
     id: githubaction
     policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
