@@ -324,7 +324,6 @@ func TestSaveToDisk(t *testing.T) {
 			name:         "empty formats list does not panic",
 			formats:      []ConfigFormat{},
 			wantContains: map[string][]string{},
-			knownBug:     "SaveToDisk indexes c.Formats[0] and panics when formats is an empty list",
 		},
 	}
 
