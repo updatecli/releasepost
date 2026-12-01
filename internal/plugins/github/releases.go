@@ -93,7 +93,7 @@ func (g *Github) searchReleases() (releases []string, err error) {
 			return releases, err
 		}
 
-		query.RateLimit.Show()
+		g.rateLimit.add(query.RateLimit)
 
 		for i := len(query.Repository.Releases.Edges) - 1; i >= 0; i-- {
 			node := query.Repository.Releases.Edges[i]

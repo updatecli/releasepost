@@ -66,7 +66,7 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 			return nil, err
 		}
 
-		query.RateLimit.Show()
+		g.rateLimit.add(query.RateLimit)
 
 		for i := len(query.Repository.Release.ReleaseAssets.Edges) - 1; i >= 0; i-- {
 			node := query.Repository.Release.ReleaseAssets.Edges[i]

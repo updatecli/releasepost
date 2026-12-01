@@ -37,6 +37,7 @@ import (
 	}
 */
 type changelogQuery struct {
+	RateLimit  RateLimit
 	Repository struct {
 		Release queriedRelease `graphql:"release(tagName: $tagName)"`
 	} `graphql:"repository(owner: $owner, name: $repository)"`
@@ -81,6 +82,8 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 		fmt.Printf("\t%s\n", err)
 		return nil, err
 	}
+
+	g.rateLimit.add(query.RateLimit)
 
 	URL, err := url.JoinPath(g.Spec.URL, g.Spec.Owner, g.Spec.Repository)
 

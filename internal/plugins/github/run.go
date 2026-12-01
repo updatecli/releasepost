@@ -15,6 +15,12 @@ func (g Github) Run() ([]changelog.Spec, error) {
 	var err error
 	var changelogs []changelog.Spec
 
+	defer func() {
+		if g.rateLimit.cost > 0 {
+			fmt.Println(g.rateLimit)
+		}
+	}()
+
 	releases, err = g.searchReleases()
 	if err != nil {
 		return nil, fmt.Errorf("unable to retrieve GitHub releases: %v", err)

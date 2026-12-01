@@ -31,6 +31,8 @@ type Github struct {
 	client        gitHubClient
 	releaseType   ReleaseType
 	versionFilter version.Filter
+	// rateLimit tracks the GitHub API credits used by the queries of a run
+	rateLimit rateLimitUsage
 }
 
 /*
