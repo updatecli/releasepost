@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
 
@@ -18,7 +19,7 @@ import (
 // doesn't own, like a repository root, which must never be removed.
 func (e *Engine) Clean(clean bool) error {
 
-	fmt.Printf("\n\nCleaning\n")
+	var untracked []string
 	for dirpath, dir := range e.result.Dir {
 		if filepath.Base(dirpath) != changelog.DefaultChangelogDir {
 			continue
@@ -41,24 +42,33 @@ func (e *Engine) Clean(clean bool) error {
 			}
 
 			if !dir.IsFileExist(f) {
-				result.ChangelogResult.UnTracked = append(result.ChangelogResult.UnTracked, f)
-				if clean {
-					fmt.Printf("\t* removing %s\n", f)
-					if err := os.Remove(f); err != nil {
-						return err
-					}
-				}
+				untracked = append(untracked, f)
 			}
 		}
 	}
 
-	if len(result.ChangelogResult.UnTracked) > 0 {
-		fmt.Printf("Untracked files detected:\n")
-		for _, f := range result.ChangelogResult.UnTracked {
+	if len(untracked) == 0 {
+		return nil
+	}
+
+	sort.Strings(untracked)
+	result.ChangelogResult.UnTracked = append(result.ChangelogResult.UnTracked, untracked...)
+
+	if !clean {
+		fmt.Printf("\nUntracked files detected, use --clean to remove them:\n")
+		for _, f := range untracked {
 			fmt.Printf("\t* %s\n", f)
+		}
+		return nil
+	}
+
+	fmt.Printf("\nRemoving untracked files:\n")
+	for _, f := range untracked {
+		fmt.Printf("\t* %s\n", f)
+		if err := os.Remove(f); err != nil {
+			return err
 		}
 	}
 
-	fmt.Printf("\n\n")
 	return nil
 }

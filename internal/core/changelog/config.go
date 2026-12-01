@@ -104,7 +104,7 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 		return nil
 	}
 
-	fmt.Println("Generating changelogs")
+	fmt.Printf("Generating changelogs in %s\n", filepath.Join(c.Dir, DefaultChangelogDir))
 
 	err := initDir(filepath.Join(c.Dir, DefaultChangelogDir))
 	if err != nil {
@@ -178,7 +178,7 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 		return nil
 	}
 
-	fmt.Println("Generating index")
+	fmt.Printf("Generating index in %s\n", c.Dir)
 
 	if err := initDir(c.Dir); err != nil {
 		return err
