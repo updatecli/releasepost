@@ -49,7 +49,7 @@ var (
 	changelogMarkdownTemplate = `{{ with .FrontMatters }}{{ . | trimSuffix "\n" }}
 {{ end }}# Changelog
 {{ range .Changelogs }}
-## {{ if .URL }}[{{ default .Tag .Name }}]({{ .URL }}){{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
+## {{ if .URL }}[{{ default .Tag .Name | replace "[" "\\[" | replace "]" "\\]" }}]({{ .URL }}){{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
 {{ if .Description }}
 {{ .Description | trim }}
 {{ else if .DescriptionHTML }}

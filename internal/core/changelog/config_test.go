@@ -462,6 +462,18 @@ func TestSaveIndexToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "brackets in release names are escaped in links",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog},
+				{Extension: "asciidoc", Layout: LayoutChangelog},
+			},
+			changelogs: []Spec{{Tag: "v1.0.0", Name: "v1.0 [beta]", URL: "https://example.com/v1.0.0"}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md":   {`## [v1.0 \[beta\]](https://example.com/v1.0.0)`},
+				"CHANGELOG.adoc": {`== link:https://example.com/v1.0.0[v1.0 [beta\]]`},
+			},
+		},
+		{
 			name: "custom index template can use sprig functions",
 			formats: []ConfigFormat{{
 				Extension:         "markdown",

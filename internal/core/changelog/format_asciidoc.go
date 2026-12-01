@@ -67,7 +67,7 @@ __Information retrieved from link:{{ .Changelog.URL }}[here]__
 {{ end }}= Changelog
 // Disclaimer: this file is generated, do not edit it manually.
 {{ range .Changelogs }}
-== {{ if .URL }}link:{{ .URL }}[{{ default .Tag .Name }}]{{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
+== {{ if .URL }}link:{{ .URL }}[{{ default .Tag .Name | replace "]" "\\]" }}]{{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
 {{ if .DescriptionHTML }}
 ++++
 {{ .DescriptionHTML | trim }}
