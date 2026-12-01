@@ -1,0 +1,10 @@
+# Git repository that every policy and local pipeline updates
+scm:
+  enabled: true
+  kind: github
+  email: bot@updatecli.io
+  user: updatecli
+  owner: updatecli
+  repository: releasepost
+  username: "updatecli-bot"
+  branch: main
