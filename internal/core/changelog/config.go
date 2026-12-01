@@ -41,6 +41,8 @@ type Config struct {
 	//
 	// accepted values:
 	//   * github
+	//   * gitlab
+	//   * gitea, which also supports Forgejo and Codeberg
 	//
 	Kind string
 	// format specifies the format of the changelog to generate.

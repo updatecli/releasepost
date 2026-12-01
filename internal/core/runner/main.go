@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
+	"github.com/updatecli/releasepost/internal/plugins/gitea"
 	"github.com/updatecli/releasepost/internal/plugins/github"
 	"github.com/updatecli/releasepost/internal/plugins/gitlab"
 )
@@ -24,6 +25,8 @@ func New(s changelog.Config) (Runner, error) {
 		return github.New(s.Spec)
 	case "gitlab":
 		return gitlab.New(s.Spec)
+	case "gitea":
+		return gitea.New(s.Spec)
 	default:
 		return nil, fmt.Errorf("unknown changelog kind %q", s.Kind)
 	}
