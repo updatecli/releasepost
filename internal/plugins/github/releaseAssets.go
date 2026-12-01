@@ -37,7 +37,7 @@ type releaseAssetEdge struct {
 }
 
 type queriedReleaseAsset struct {
-	ReleaseAssets releaseAssetsConnection `graphql:"releaseAssets(last: 2, before: $before)"`
+	ReleaseAssets releaseAssetsConnection `graphql:"releaseAssets(last: 100, before: $before)"`
 	Name          string
 	Url           string
 }
