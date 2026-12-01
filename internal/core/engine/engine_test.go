@@ -347,7 +347,10 @@ func TestRun(t *testing.T) {
 func TestClean(t *testing.T) {
 	tests := []struct {
 		name string
-		// dir is the directory, relative to the root temp dir, tracked by releasepost.
+		// configDirs are the output directories of the configured changelogs,
+		// relative to the root temp dir. Defaults to the root temp dir.
+		configDirs []string
+		// dir is the directory, relative to the root temp dir, where releasepost wrote files.
 		dir string
 		// files and tracked are relative to dir.
 		files         []string
@@ -396,13 +399,40 @@ func TestClean(t *testing.T) {
 			clean:     true,
 			wantFiles: []string{"CHANGELOG.md", "README.md", "go.mod"},
 		},
+		{
+			name:       "an output directory named like the per-release directory is not owned",
+			configDirs: []string{"docs/changelogs"},
+			dir:        "docs/changelogs",
+			files:      []string{"CHANGELOG.md", "README.md"},
+			tracked:    []string{"CHANGELOG.md"},
+			clean:      true,
+			wantFiles:  []string{"CHANGELOG.md", "README.md"},
+		},
+		{
+			name:       "a per-release directory used as another output directory is not owned",
+			configDirs: []string{"docs", "docs/changelogs"},
+			dir:        "docs/changelogs",
+			files:      []string{"CHANGELOG.md", "README.md", "v1.0.0.md"},
+			tracked:    []string{"CHANGELOG.md", "v1.0.0.md"},
+			clean:      true,
+			wantFiles:  []string{"CHANGELOG.md", "README.md", "v1.0.0.md"},
+		},
+		{
+			name:      "directories of other changelogs are not owned",
+			dir:       "other/changelogs",
+			files:     []string{"a.md", "b.md"},
+			tracked:   []string{"a.md"},
+			clean:     true,
+			wantFiles: []string{"a.md", "b.md"},
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resetState(t)
 
-			dir := filepath.Join(t.TempDir(), tc.dir)
+			root := t.TempDir()
+			dir := filepath.Join(root, tc.dir)
 			for _, f := range tc.files {
 				writeFile(t, filepath.Join(dir, f), f)
 			}
@@ -412,6 +442,14 @@ func TestClean(t *testing.T) {
 				tracked = append(tracked, result.FileResult{Path: filepath.Join(dir, f), State: result.CREATEDSTATE})
 			}
 			e := Engine{result: result.Result{Dir: map[string]result.FileResults{dir: tracked}}}
+
+			configDirs := tc.configDirs
+			if configDirs == nil {
+				configDirs = []string{"."}
+			}
+			for _, d := range configDirs {
+				e.config.Changelogs = append(e.config.Changelogs, changelog.Config{Dir: filepath.Join(root, d)})
+			}
 
 			if err := e.Clean(tc.clean); err != nil {
 				t.Fatalf("Clean() unexpected error: %v", err)

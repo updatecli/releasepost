@@ -90,7 +90,7 @@ This generates `./CHANGELOG.md`:
 
 With `extension: asciidoc` it generates `CHANGELOG.adoc`, and with `extension: json` a `CHANGELOG.json` that contains every release.
 
-`--clean` only removes files from the `changelogs` directories that releasepost owns, so you can use it with `dir: .`.
+`--clean` only removes untracked files from the `<dir>/changelogs` directory of each configured changelog, and never from a directory used as a `dir`, so you can use it with `dir: .`.
 
 ### GitHub
 

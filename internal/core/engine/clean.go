@@ -7,21 +7,20 @@ import (
 	"sort"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
-
 	"github.com/updatecli/releasepost/internal/core/result"
 )
 
 // Clean analyze changelog monitored directories and remove any changelog that
 // weren't created or modified by releasepost.
 //
-// Only the per-release directories (changelog.DefaultChangelogDir) are analyzed.
-// Index files, such as CHANGELOG.md, can live next to files that releasepost
-// doesn't own, like a repository root, which must never be removed.
+// Only the directories owned by releasepost are analyzed, see ownedDirs.
 func (e *Engine) Clean(clean bool) error {
+
+	owned := e.ownedDirs()
 
 	var untracked []string
 	for dirpath, dir := range e.result.Dir {
-		if filepath.Base(dirpath) != changelog.DefaultChangelogDir {
+		if !owned[filepath.Clean(dirpath)] {
 			continue
 		}
 
@@ -71,4 +70,28 @@ func (e *Engine) Clean(clean bool) error {
 	}
 
 	return nil
+}
+
+// ownedDirs returns the directories that releasepost owns: the per-release
+// directory (changelog.DefaultChangelogDir) of each configured changelog.
+//
+// A directory used as the output directory of a changelog is never owned,
+// even when it is named like a per-release directory, because index files,
+// such as CHANGELOG.md, can live next to files that releasepost didn't
+// generate, like in a repository root.
+func (e *Engine) ownedDirs() map[string]bool {
+	outputDirs := map[string]bool{}
+	for _, c := range e.config.Changelogs {
+		outputDirs[filepath.Clean(c.Dir)] = true
+	}
+
+	owned := map[string]bool{}
+	for _, c := range e.config.Changelogs {
+		dir := filepath.Clean(filepath.Join(c.Dir, changelog.DefaultChangelogDir))
+		if !outputDirs[dir] {
+			owned[dir] = true
+		}
+	}
+
+	return owned
 }
