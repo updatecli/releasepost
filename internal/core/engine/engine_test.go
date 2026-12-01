@@ -356,9 +356,20 @@ func TestClean(t *testing.T) {
 		files         []string
 		tracked       []string
 		clean         bool
+		dryRun        bool
 		wantFiles     []string
 		wantUntracked []string
 	}{
+		{
+			name:          "untracked files are kept with clean in dry run mode",
+			dir:           "changelogs",
+			files:         []string{"a.md", "b.md"},
+			tracked:       []string{"a.md"},
+			clean:         true,
+			dryRun:        true,
+			wantFiles:     []string{"a.md", "b.md"},
+			wantUntracked: []string{"b.md"},
+		},
 		{
 			name:      "nothing untracked",
 			dir:       "changelogs",
@@ -450,6 +461,8 @@ func TestClean(t *testing.T) {
 			for _, d := range configDirs {
 				e.config.Changelogs = append(e.config.Changelogs, changelog.Config{Dir: filepath.Join(root, d)})
 			}
+
+			dryrun.Enabled = tc.dryRun
 
 			if err := e.Clean(tc.clean); err != nil {
 				t.Fatalf("Clean() unexpected error: %v", err)

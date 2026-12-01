@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
+	"github.com/updatecli/releasepost/internal/core/dryrun"
 	"github.com/updatecli/releasepost/internal/core/result"
 )
 
@@ -55,6 +56,15 @@ func (e *Engine) Clean(clean bool) error {
 
 	if !clean {
 		fmt.Printf("\nUntracked files detected, use --clean to remove them:\n")
+		for _, f := range untracked {
+			fmt.Printf("\t* %s\n", f)
+		}
+		return nil
+	}
+
+	// Dry run mode must not change anything on disk.
+	if dryrun.Enabled {
+		fmt.Printf("\nUntracked files that would be removed:\n")
 		for _, f := range untracked {
 			fmt.Printf("\t* %s\n", f)
 		}
