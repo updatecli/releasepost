@@ -1,0 +1,396 @@
+package github
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/shurcooL/githubv4"
+	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
+)
+
+var (
+	// envVars lists every environment variable read by mergeFromEnv.
+	envVars = []string{
+		"GITHUB_TOKEN", "GITHUB_URL", "GITHUB_REPOSITORY", "GITHUB_OWNER", "GITHUB_ACTOR", "GITHUB_USERNAME",
+		"RELEASEPOST_GITHUB_TOKEN", "RELEASEPOST_GITHUB_URL", "RELEASEPOST_GITHUB_REPOSITORY",
+		"RELEASEPOST_GITHUB_OWNER", "RELEASEPOST_GITHUB_ACTOR", "RELEASEPOST_GITHUB_USERNAME",
+	}
+
+	errQuery = errors.New("query failed")
+)
+
+// fakeClient implements gitHubClient by returning scripted responses for each query type.
+type fakeClient struct {
+	// releasePages is returned page by page to releasesQuery.
+	releasePages []repositoryRelease
+	releasesErr  error
+
+	// releases maps a tag name to the release returned to changelogQuery.
+	releases     map[string]queriedRelease
+	changelogErr error
+
+	// assetPages maps a tag name to the pages returned to releaseAssetsQuery.
+	assetPages map[string][]releaseAssetsConnection
+	assetsErr  error
+
+	// calls records a copy of the variables of every query, per query type.
+	calls map[string][]map[string]any
+}
+
+func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) error {
+	if f.calls == nil {
+		f.calls = map[string][]map[string]any{}
+	}
+
+	switch query := q.(type) {
+	case *releasesQuery:
+		n := len(f.calls["releases"])
+		f.calls["releases"] = append(f.calls["releases"], maps.Clone(variables))
+		if f.releasesErr != nil {
+			return f.releasesErr
+		}
+		if n >= len(f.releasePages) {
+			return fmt.Errorf("unexpected releases query #%d", n+1)
+		}
+		query.Repository.Releases = f.releasePages[n]
+
+	case *changelogQuery:
+		f.calls["changelog"] = append(f.calls["changelog"], maps.Clone(variables))
+		if f.changelogErr != nil {
+			return f.changelogErr
+		}
+		query.Repository.Release = f.releases[tagOf(variables)]
+
+	case *releaseAssetsQuery:
+		tag := tagOf(variables)
+		n := 0
+		for _, c := range f.calls["assets"] {
+			if tagOf(c) == tag {
+				n++
+			}
+		}
+		f.calls["assets"] = append(f.calls["assets"], maps.Clone(variables))
+		if f.assetsErr != nil {
+			return f.assetsErr
+		}
+		pages := f.assetPages[tag]
+		if len(pages) == 0 {
+			query.Repository.Release.ReleaseAssets = releaseAssetsConnection{}
+			return nil
+		}
+		if n >= len(pages) {
+			return fmt.Errorf("unexpected assets query #%d for %s", n+1, tag)
+		}
+		query.Repository.Release.ReleaseAssets = pages[n]
+
+	default:
+		return fmt.Errorf("unexpected query type %T", q)
+	}
+
+	return nil
+}
+
+// beforeCursors returns the "before" variable of every recorded call of a query type.
+func (f *fakeClient) beforeCursors(kind string) []string {
+	var cursors []string
+	for _, c := range f.calls[kind] {
+		switch b := c["before"].(type) {
+		case *githubv4.String:
+			if b == nil {
+				cursors = append(cursors, "")
+			} else {
+				cursors = append(cursors, string(*b))
+			}
+		default:
+			cursors = append(cursors, fmt.Sprintf("unexpected %T", b))
+		}
+	}
+	return cursors
+}
+
+func tagOf(variables map[string]any) string {
+	tag, _ := variables["tagName"].(githubv4.String)
+	return string(tag)
+}
+
+// clearEnv unsets every environment variable read by mergeFromEnv for the test duration.
+func clearEnv(t *testing.T) {
+	t.Helper()
+	for _, e := range envVars {
+		t.Setenv(e, "")
+	}
+}
+
+// newTestGithub returns a Github using the fake client and a filter accepting every version.
+func newTestGithub(t *testing.T, client *fakeClient, releaseType ReleaseType, filter version.Filter) *Github {
+	t.Helper()
+
+	f, err := filter.Init()
+	if err != nil {
+		t.Fatalf("initializing version filter: %v", err)
+	}
+
+	return &Github{
+		Spec: Spec{
+			Owner:      "acme",
+			Repository: "app",
+			URL:        "https://github.com",
+		},
+		client:        client,
+		releaseType:   releaseType,
+		versionFilter: f,
+	}
+}
+
+func TestNew(t *testing.T) {
+	tests := []struct {
+		name            string
+		spec            any
+		env             map[string]string
+		wantErr         string
+		wantSpec        Spec
+		wantReleaseType ReleaseType
+		knownBug        string
+	}{
+		{
+			name:    "owner and repository are required",
+			spec:    map[string]any{},
+			wantErr: "github parameter(s) required: [owner,repository]",
+		},
+		{
+			name:    "repository is required",
+			spec:    map[string]any{"owner": "acme"},
+			wantErr: "github parameter(s) required: [repository]",
+		},
+		{
+			name:    "invalid spec type",
+			spec:    "not a map",
+			wantErr: "expected a map",
+		},
+		{
+			name: "invalid version filter",
+			spec: map[string]any{
+				"owner":         "acme",
+				"repository":    "app",
+				"versionfilter": map[string]any{"kind": "unknown"},
+			},
+			wantErr: "initializing version filter",
+		},
+		{
+			name: "defaults",
+			spec: map[string]any{"owner": "acme", "repository": "app"},
+			wantSpec: Spec{
+				Owner:         "acme",
+				Repository:    "app",
+				URL:           "https://github.com",
+				VersionFilter: version.Filter{},
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "enterprise url gets an https scheme",
+			spec: map[string]any{"owner": "acme", "repository": "app", "url": "github.example.com"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "https://github.example.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "http url is kept",
+			spec: map[string]any{"owner": "acme", "repository": "app", "url": "http://ghe.local"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "http://ghe.local",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "type filter is used",
+			spec: map[string]any{
+				"owner":      "acme",
+				"repository": "app",
+				"typefilter": map[string]any{"draft": true, "prerelease": true},
+			},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "https://github.com",
+				TypeFilter: &ReleaseType{Draft: true, PreRelease: true},
+			},
+			wantReleaseType: ReleaseType{Draft: true, PreRelease: true},
+		},
+		{
+			name: "token and url come from the environment",
+			spec: map[string]any{"owner": "acme", "repository": "app"},
+			env:  map[string]string{"GITHUB_TOKEN": "gh-token", "GITHUB_URL": "ghe.example.com"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				Token:      "gh-token",
+				URL:        "https://ghe.example.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "owner and repository come from GITHUB_REPOSITORY",
+			spec: map[string]any{},
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "https://github.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+			knownBug:        "spec is validated before environment variables are merged",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.knownBug != "" {
+				t.Skip("known bug: " + tc.knownBug)
+			}
+			clearEnv(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+
+			g, err := New(tc.spec)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("New() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("New() unexpected error: %v", err)
+			}
+
+			if !reflect.DeepEqual(g.Spec, tc.wantSpec) {
+				t.Errorf("Spec = %+v, want %+v", g.Spec, tc.wantSpec)
+			}
+			if g.releaseType != tc.wantReleaseType {
+				t.Errorf("releaseType = %+v, want %+v", g.releaseType, tc.wantReleaseType)
+			}
+			if g.client == nil {
+				t.Errorf("client is nil")
+			}
+		})
+	}
+}
+
+func TestMergeFromEnv(t *testing.T) {
+	tests := []struct {
+		name     string
+		spec     Spec
+		env      map[string]string
+		want     Spec
+		knownBug string
+	}{
+		{
+			name: "no environment variable",
+			spec: Spec{Owner: "acme"},
+			want: Spec{Owner: "acme"},
+		},
+		{
+			name: "token and url are set when empty",
+			env:  map[string]string{"GITHUB_TOKEN": "token", "GITHUB_URL": "ghe.local"},
+			want: Spec{Token: "token", URL: "ghe.local"},
+		},
+		{
+			name: "explicit token and url are kept",
+			spec: Spec{Token: "explicit", URL: "github.com"},
+			env:  map[string]string{"GITHUB_TOKEN": "token", "GITHUB_URL": "ghe.local"},
+			want: Spec{Token: "explicit", URL: "github.com"},
+		},
+		{
+			name: "repository is split into owner and repository",
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			want: Spec{Owner: "acme", Repository: "app"},
+			knownBug: "the variable name gets a double underscore (GITHUB__REPOSITORY), " +
+				"Owner is read from GITHUB_OWNER and Repository gets the full owner/repo value",
+		},
+		{
+			name:     "actor sets the username",
+			env:      map[string]string{"GITHUB_ACTOR": "jdoe"},
+			want:     Spec{Username: "jdoe"},
+			knownBug: "the ACTOR check tests gs.URL instead of gs.Username and reads USERNAME",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.knownBug != "" {
+				t.Skip("known bug: " + tc.knownBug)
+			}
+			clearEnv(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+
+			s := tc.spec
+			s.mergeFromEnv("GITHUB")
+			if !reflect.DeepEqual(s, tc.want) {
+				t.Errorf("mergeFromEnv() = %+v, want %+v", s, tc.want)
+			}
+		})
+	}
+}
+
+func TestSpecValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    Spec
+		wantErr string
+	}{
+		{name: "valid", spec: Spec{Owner: "acme", Repository: "app"}},
+		{name: "missing owner", spec: Spec{Repository: "app"}, wantErr: "github parameter(s) required: [owner]"},
+		{name: "missing repository", spec: Spec{Owner: "acme"}, wantErr: "github parameter(s) required: [repository]"},
+		{name: "missing both", spec: Spec{}, wantErr: "github parameter(s) required: [owner,repository]"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := tc.spec.validate()
+			if tc.wantErr == "" {
+				if len(errs) != 0 {
+					t.Errorf("validate() = %v, want no error", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || errs[0].Error() != tc.wantErr {
+				t.Errorf("validate() = %v, want [%s]", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestReleaseTypeInit(t *testing.T) {
+	tests := []struct {
+		name string
+		in   ReleaseType
+		want ReleaseType
+	}{
+		{name: "zero value defaults to stable releases", in: ReleaseType{}, want: ReleaseType{Release: true}},
+		{name: "draft is kept", in: ReleaseType{Draft: true}, want: ReleaseType{Draft: true}},
+		{name: "latest is kept", in: ReleaseType{Latest: true}, want: ReleaseType{Latest: true}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := tc.in
+			r.Init()
+			if r != tc.want {
+				t.Errorf("Init() = %+v, want %+v", r, tc.want)
+			}
+		})
+	}
+}

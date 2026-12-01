@@ -14,6 +14,14 @@ import (
 	"golang.org/x/oauth2"
 )
 
+const (
+	// Names of the variables passed to the GitHub GraphQL queries
+	varOwner      = "owner"
+	varRepository = "repository"
+	varTagName    = "tagName"
+	varBefore     = "before"
+)
+
 /*
 GitHub contains settings to interact with GitHub
 */

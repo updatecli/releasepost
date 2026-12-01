@@ -31,28 +31,12 @@ func (e *Engine) Clean(clean bool) error {
 			}
 
 			if !dir.IsFileExist(f) {
-				err := filepath.Walk(f, func(path string, info os.FileInfo, err error) error {
-					if err != nil {
+				result.ChangelogResult.UnTracked = append(result.ChangelogResult.UnTracked, f)
+				if clean {
+					fmt.Printf("\t* removing %s\n", f)
+					if err := os.Remove(f); err != nil {
 						return err
 					}
-
-					if info.IsDir() {
-						return nil
-					}
-
-					result.ChangelogResult.UnTracked = append(result.ChangelogResult.UnTracked, f)
-					if clean {
-						fmt.Printf("\t* removing %s\n", f)
-						err = os.Remove(path)
-						if err != nil {
-							return err
-						}
-					}
-
-					return nil
-				})
-				if err != nil {
-					return err
 				}
 			}
 		}

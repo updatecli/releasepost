@@ -1,0 +1,432 @@
+package changelog
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+func TestConfigSanitize(t *testing.T) {
+	absDir := filepath.Join(t.TempDir(), "out")
+
+	tests := []struct {
+		name        string
+		config      Config
+		configFile  string
+		wantDir     string
+		wantKind    string
+		wantFormats []ConfigFormat
+	}{
+		{
+			name:       "empty config gets defaults",
+			config:     Config{},
+			configFile: "/etc/releasepost/config.yaml",
+			wantDir:    "/etc/releasepost/dist",
+			wantKind:   "github",
+			wantFormats: []ConfigFormat{
+				{Extension: "markdown", IndexFileName: "index"},
+			},
+		},
+		{
+			name:       "relative dir is resolved against the config file directory",
+			config:     Config{Dir: "site/content", Kind: "github"},
+			configFile: "/srv/project/releasepost.yaml",
+			wantDir:    "/srv/project/site/content",
+			wantKind:   "github",
+			wantFormats: []ConfigFormat{
+				{Extension: "markdown", IndexFileName: "index"},
+			},
+		},
+		{
+			name:       "absolute dir is kept",
+			config:     Config{Dir: absDir},
+			configFile: "/srv/project/releasepost.yaml",
+			wantDir:    absDir,
+			wantKind:   "github",
+			wantFormats: []ConfigFormat{
+				{Extension: "markdown", IndexFileName: "index"},
+			},
+		},
+		{
+			name: "formats are sanitized individually",
+			config: Config{
+				Dir: "out",
+				Formats: []ConfigFormat{
+					{},
+					{Extension: "json", IndexFileName: "_index"},
+				},
+			},
+			configFile: "config.yaml",
+			wantDir:    "out",
+			wantKind:   "github",
+			wantFormats: []ConfigFormat{
+				{Extension: "markdown", IndexFileName: "index"},
+				{Extension: "json", IndexFileName: "_index"},
+			},
+		},
+		{
+			name:        "explicit empty formats list is kept",
+			config:      Config{Dir: "out", Formats: []ConfigFormat{}},
+			configFile:  "config.yaml",
+			wantDir:     "out",
+			wantKind:    "github",
+			wantFormats: []ConfigFormat{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.config
+			if err := c.Sanitize(tc.configFile); err != nil {
+				t.Fatalf("Sanitize() unexpected error: %v", err)
+			}
+
+			if c.Dir != tc.wantDir {
+				t.Errorf("Dir = %q, want %q", c.Dir, tc.wantDir)
+			}
+			if c.Kind != tc.wantKind {
+				t.Errorf("Kind = %q, want %q", c.Kind, tc.wantKind)
+			}
+			if !reflect.DeepEqual(c.Formats, tc.wantFormats) {
+				t.Errorf("Formats = %+v, want %+v", c.Formats, tc.wantFormats)
+			}
+		})
+	}
+}
+
+func TestConfigFormatSanitize(t *testing.T) {
+	tests := []struct {
+		name   string
+		format ConfigFormat
+		want   ConfigFormat
+	}{
+		{
+			name:   "empty format gets defaults",
+			format: ConfigFormat{},
+			want:   ConfigFormat{Extension: "markdown", IndexFileName: "index"},
+		},
+		{
+			name: "explicit values are kept",
+			format: ConfigFormat{
+				Extension:         "asciidoc",
+				IndexFileName:     "_index",
+				FileTemplate:      "file",
+				IndexFileTemplate: "index",
+				FrontMatters:      "fm",
+				IndexFrontMatters: "ifm",
+			},
+			want: ConfigFormat{
+				Extension:         "asciidoc",
+				IndexFileName:     "_index",
+				FileTemplate:      "file",
+				IndexFileTemplate: "index",
+				FrontMatters:      "fm",
+				IndexFrontMatters: "ifm",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.format
+			if err := f.Sanitize(); err != nil {
+				t.Fatalf("Sanitize() unexpected error: %v", err)
+			}
+			if f != tc.want {
+				t.Errorf("Sanitize() = %+v, want %+v", f, tc.want)
+			}
+		})
+	}
+}
+
+// TestGolden renders every format with the default templates and compares
+// the output with testdata/golden/<extension>. Run with -update to refresh.
+func TestGolden(t *testing.T) {
+	tests := []struct {
+		name      string
+		extension string
+	}{
+		{name: "markdown", extension: "markdown"},
+		{name: "asciidoc", extension: "asciidoc"},
+		{name: "json", extension: "json"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resetState(t)
+
+			dir := t.TempDir()
+			c := Config{Dir: dir, Formats: []ConfigFormat{{Extension: tc.extension}}}
+			if err := c.Sanitize(filepath.Join(dir, "config.yaml")); err != nil {
+				t.Fatalf("Sanitize() unexpected error: %v", err)
+			}
+
+			if err := c.SaveToDisk(testChangelogs); err != nil {
+				t.Fatalf("SaveToDisk() unexpected error: %v", err)
+			}
+			if err := c.SaveIndexToDisk(testChangelogs); err != nil {
+				t.Fatalf("SaveIndexToDisk() unexpected error: %v", err)
+			}
+
+			goldenDir := filepath.Join("testdata", "golden", tc.extension)
+			got := listFiles(t, dir)
+
+			if *update {
+				if err := os.RemoveAll(goldenDir); err != nil {
+					t.Fatalf("removing %s: %v", goldenDir, err)
+				}
+				for _, f := range got {
+					writeFile(t, filepath.Join(goldenDir, f), readFile(t, filepath.Join(dir, f)))
+				}
+				return
+			}
+
+			want := listFiles(t, goldenDir)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("generated files = %v, want %v", got, want)
+			}
+
+			for _, f := range want {
+				gotContent := readFile(t, filepath.Join(dir, f))
+				wantContent := readFile(t, filepath.Join(goldenDir, f))
+				if gotContent != wantContent {
+					t.Errorf("%s differs from golden file\n--- got ---\n%s\n--- want ---\n%s", f, gotContent, wantContent)
+				}
+			}
+		})
+	}
+}
+
+func TestSaveToDisk(t *testing.T) {
+	tests := []struct {
+		name       string
+		formats    []ConfigFormat
+		changelogs []Spec
+		// wantContains maps a generated file (relative to Dir) to substrings it must contain.
+		wantContains map[string][]string
+		knownBug     string
+	}{
+		{
+			name:    "one file per changelog per format",
+			formats: []ConfigFormat{{Extension: "markdown"}, {Extension: "asciidoc"}, {Extension: "json"}},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.md":   {"<p>First release</p>"},
+				"changelogs/v0.2.0.md":   {"Second release", "[app.tar.gz](https://github.com/acme/app/releases/download/v0.2.0/app.tar.gz)"},
+				"changelogs/v0.1.0.adoc": {"<p>First release</p>"},
+				"changelogs/v0.2.0.adoc": {"Second release"},
+				"changelogs/v0.1.0.json": {`"Tag": "v0.1.0"`},
+				"changelogs/v0.2.0.json": {`"Tag": "v0.2.0"`},
+			},
+		},
+		{
+			name: "custom file template and front matters are rendered",
+			formats: []ConfigFormat{{
+				Extension:    "markdown",
+				FrontMatters: "---\ntitle: {{ .Changelog.Name }}\n---",
+				FileTemplate: "{{ .FrontMatters }}\n{{ .Changelog.Tag | upper }}",
+			}},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.md": {"---\ntitle: Release 0.1.0\n---\nV0.1.0"},
+				"changelogs/v0.2.0.md": {"---\ntitle: Release 0.2.0\n---\nV0.2.0"},
+			},
+		},
+		{
+			name:         "unknown format is ignored",
+			formats:      []ConfigFormat{{Extension: "rst"}},
+			wantContains: map[string][]string{},
+		},
+		{
+			name:         "no changelog creates no file",
+			formats:      []ConfigFormat{{Extension: "markdown"}},
+			changelogs:   []Spec{},
+			wantContains: map[string][]string{},
+		},
+		{
+			name: "front matters are rendered per format",
+			formats: []ConfigFormat{
+				{Extension: "markdown", FrontMatters: "markdown-fm"},
+				{Extension: "asciidoc", FrontMatters: "asciidoc-fm"},
+			},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.md":   {"markdown-fm"},
+				"changelogs/v0.1.0.adoc": {"asciidoc-fm"},
+			},
+			knownBug: "SaveToDisk renders c.Formats[0].FrontMatters for every format",
+		},
+		{
+			name:         "empty formats list does not panic",
+			formats:      []ConfigFormat{},
+			wantContains: map[string][]string{},
+			knownBug:     "SaveToDisk indexes c.Formats[0] and panics when formats is an empty list",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.knownBug != "" {
+				t.Skip("known bug: " + tc.knownBug)
+			}
+			resetState(t)
+
+			dir := t.TempDir()
+			c := Config{Dir: dir, Formats: tc.formats}
+			if err := c.Sanitize(filepath.Join(dir, "config.yaml")); err != nil {
+				t.Fatalf("Sanitize() unexpected error: %v", err)
+			}
+
+			changelogs := tc.changelogs
+			if changelogs == nil {
+				changelogs = testChangelogs
+			}
+
+			if err := c.SaveToDisk(changelogs); err != nil {
+				t.Fatalf("SaveToDisk() unexpected error: %v", err)
+			}
+
+			assertFiles(t, dir, "changelogs", tc.wantContains)
+		})
+	}
+}
+
+func TestSaveIndexToDisk(t *testing.T) {
+	tests := []struct {
+		name         string
+		formats      []ConfigFormat
+		changelogs   []Spec
+		wantContains map[string][]string
+		knownBug     string
+	}{
+		{
+			name:    "one index per format",
+			formats: []ConfigFormat{{Extension: "markdown"}, {Extension: "asciidoc"}, {Extension: "json", IndexFileName: "_index"}},
+			wantContains: map[string][]string{
+				"index.md":    {"[Release 0.2.0](changelogs/v0.2.0) (latest)", "[Release 0.1.0](changelogs/v0.1.0)"},
+				"index.adoc":  {"link:changelogs/v0.2.0[Release 0.2.0(latest)]", "link:changelogs/v0.1.0[Release 0.1.0]"},
+				"_index.json": {`"Latest": {`, `"Tag": "v0.2.0"`},
+			},
+		},
+		{
+			name: "custom index template and front matters are rendered",
+			formats: []ConfigFormat{{
+				Extension:         "asciidoc",
+				IndexFrontMatters: "= {{ len .Changelogs }} releases",
+				IndexFileTemplate: "{{ .FrontMatters }}\n{{ range .Changelogs }}{{ .Tag | upper }} {{ end }}",
+			}},
+			wantContains: map[string][]string{
+				"index.adoc": {"= 2 releases\nV0.2.0 V0.1.0 "},
+			},
+		},
+		{
+			name:         "no changelog creates no index",
+			formats:      []ConfigFormat{{Extension: "markdown"}},
+			changelogs:   []Spec{},
+			wantContains: map[string][]string{},
+		},
+		{
+			name:         "unknown format is ignored",
+			formats:      []ConfigFormat{{Extension: "rst"}},
+			wantContains: map[string][]string{},
+		},
+		{
+			name:    "json index does not strip data used by later formats",
+			formats: []ConfigFormat{{Extension: "json"}, {Extension: "markdown"}},
+			wantContains: map[string][]string{
+				"index.json": {`"Tag": "v0.2.0"`},
+				"index.md":   {"[Release 0.2.0](changelogs/v0.2.0)"},
+			},
+			knownBug: "the json case replaces data.Changelogs with stripped entries that later formats reuse",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.knownBug != "" {
+				t.Skip("known bug: " + tc.knownBug)
+			}
+			resetState(t)
+
+			dir := t.TempDir()
+			c := Config{Dir: dir, Formats: tc.formats}
+			if err := c.Sanitize(filepath.Join(dir, "config.yaml")); err != nil {
+				t.Fatalf("Sanitize() unexpected error: %v", err)
+			}
+
+			changelogs := tc.changelogs
+			if changelogs == nil {
+				changelogs = testChangelogs
+			}
+
+			if err := c.SaveIndexToDisk(changelogs); err != nil {
+				t.Fatalf("SaveIndexToDisk() unexpected error: %v", err)
+			}
+
+			assertFiles(t, dir, ".", tc.wantContains)
+		})
+	}
+}
+
+// assertFiles checks that the regular files directly under dir/subdir are exactly
+// the keys of want, and that each one contains the expected substrings.
+func assertFiles(t *testing.T, dir, subdir string, want map[string][]string) {
+	t.Helper()
+
+	var got []string
+	entries, err := os.ReadDir(filepath.Join(dir, subdir))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("reading %s: %v", subdir, err)
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			got = append(got, filepath.ToSlash(filepath.Join(subdir, e.Name())))
+		}
+	}
+	sort.Strings(got)
+
+	var wantFiles []string
+	for f := range want {
+		wantFiles = append(wantFiles, f)
+	}
+	sort.Strings(wantFiles)
+
+	if !reflect.DeepEqual(got, wantFiles) {
+		t.Fatalf("files = %v, want %v", got, wantFiles)
+	}
+
+	for f, substrings := range want {
+		content := readFile(t, filepath.Join(dir, f))
+		for _, s := range substrings {
+			if !strings.Contains(content, s) {
+				t.Errorf("%s does not contain %q\n--- content ---\n%s", f, s, content)
+			}
+		}
+	}
+}
+
+// listFiles returns every regular file under root, relative to root and sorted.
+func listFiles(t *testing.T, root string) []string {
+	t.Helper()
+
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		files = append(files, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", root, err)
+	}
+	sort.Strings(files)
+	return files
+}

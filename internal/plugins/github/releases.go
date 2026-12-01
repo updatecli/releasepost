@@ -77,9 +77,9 @@ func (g *Github) searchReleases() (releases []string, err error) {
 	var query releasesQuery
 
 	variables := map[string]interface{}{
-		"owner":      githubv4.String(g.Spec.Owner),
-		"repository": githubv4.String(g.Spec.Repository),
-		"before":     (*githubv4.String)(nil),
+		varOwner:      githubv4.String(g.Spec.Owner),
+		varRepository: githubv4.String(g.Spec.Repository),
+		varBefore:     (*githubv4.String)(nil),
 		"orderBy": githubv4.ReleaseOrder{
 			Field:     "CREATED_AT",
 			Direction: "ASC",
@@ -140,7 +140,7 @@ func (g *Github) searchReleases() (releases []string, err error) {
 			break
 		}
 
-		variables["before"] = githubv4.NewString(githubv4.String(query.Repository.Releases.PageInfo.StartCursor))
+		variables[varBefore] = githubv4.NewString(githubv4.String(query.Repository.Releases.PageInfo.StartCursor))
 	}
 
 	fmt.Printf("%d releases found", len(releases))

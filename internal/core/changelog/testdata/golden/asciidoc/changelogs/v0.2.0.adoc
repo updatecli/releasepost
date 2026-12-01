@@ -1,0 +1,32 @@
+
+// Disclaimer: this file is generated, do not edit it manually.
+
+
+__Jane Doe (jdoe) released this 2024-02-01 00:00:00 +0000 UTC - v0.2.0__
+
+
+=== Description
+
+---
+
+Second release
+
+---
+
+
+
+=== Download
+
+[cols="3,1,1" options="header" frame="all" grid="rows"]
+|===
+| Name | Created At | Updated At
+
+| link:https://github.com/acme/app/releases/download/v0.2.0/app.tar.gz[app.tar.gz] | 2024-01-02 03:04:05 +0000 UTC | 2024-02-01T00:00:00Z
+
+|===
+
+
+---
+
+__Information retrieved from link:https://github.com/acme/app/releases/tag/v0.2.0[here]__
+
