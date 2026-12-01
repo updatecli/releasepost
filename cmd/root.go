@@ -48,10 +48,10 @@ to provide more granular information about what the resulting plan contains:
 				dryrun.Enabled = true
 				fmt.Println("Dry run mode enabled, no changelog will be saved to disk")
 			}
-			err = e.Run(cleanRun)
 			if cleanRun {
-				fmt.Println("Clean run mode enabled, releasepost will remove any files not created by releasepost in changelogs directories !")
+				fmt.Println("Clean run mode enabled, files that releasepost didn't generate will be removed from the changelogs directories")
 			}
+			err = e.Run(cleanRun)
 			if err != nil {
 				fmt.Printf("Failed to run releasepost: %v\n", err)
 				os.Exit(1)
