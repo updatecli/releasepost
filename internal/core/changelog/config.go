@@ -118,7 +118,7 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 
 		frontMatters, err := renderFrontMatters(data, formats[0].FrontMatters)
 		if err != nil {
-			fmt.Printf("rendering front matters: %v", err)
+			fmt.Printf("rendering front matters: %v\n", err)
 			continue
 		}
 
@@ -133,7 +133,7 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 					changelogs[i].Tag+".adoc",
 				)
 				if err = toAsciidocFile(data, filename, format.FileTemplate); err != nil {
-					fmt.Printf("creating asciidoc file %s: %v", filename, err)
+					fmt.Printf("creating asciidoc file %s: %v\n", filename, err)
 					continue
 				}
 
@@ -144,7 +144,7 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 					changelogs[i].Tag+".json",
 				)
 				if err = toJsonFile(data, filename); err != nil {
-					fmt.Printf("creating json file %s: %v", filename, err)
+					fmt.Printf("creating json file %s: %v\n", filename, err)
 					continue
 				}
 
@@ -155,11 +155,11 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 					changelogs[i].Tag+".md",
 				)
 				if err = toMarkdownFile(data, filename, format.FileTemplate); err != nil {
-					fmt.Printf("creating markdown file %s: %v", filename, err)
+					fmt.Printf("creating markdown file %s: %v\n", filename, err)
 					continue
 				}
 			default:
-				fmt.Printf("unknown changelog format %q", format)
+				fmt.Printf("unknown changelog format %q\n", format.Extension)
 				continue
 			}
 		}
@@ -193,7 +193,7 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 
 		data.FrontMatters, err = renderFrontMatters(data, format.IndexFrontMatters)
 		if err != nil {
-			fmt.Printf("rendering front matters: %v", err)
+			fmt.Printf("rendering front matters: %v\n", err)
 			continue
 		}
 
@@ -227,7 +227,7 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 			data.FrontMatters = ""
 
 			if err = toJsonFile(data, filepath.Join(c.Dir, indexFileName)); err != nil {
-				fmt.Printf("creating index json file %s: %v", filepath.Join(c.Dir, indexFileName), err)
+				fmt.Printf("creating index json file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
 				continue
 			}
 
@@ -235,12 +235,12 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 			indexFileName := format.IndexFileName + ".md"
 			indexTemplate := format.indexTemplate(indexMarkdownTemplate, changelogMarkdownTemplate)
 			if err := toIndexMarkdownFile(data, filepath.Join(c.Dir, indexFileName), indexTemplate); err != nil {
-				fmt.Printf("creating index markdown file %s: %v", filepath.Join(c.Dir, indexFileName), err)
+				fmt.Printf("creating index markdown file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
 				continue
 			}
 
 		default:
-			fmt.Printf("unknown changelog format %q", format)
+			fmt.Printf("unknown changelog format %q\n", format.Extension)
 			continue
 		}
 	}

@@ -30,13 +30,13 @@ func dataToFile(data []byte, filename string) error {
 	if !dryrun.Enabled {
 		f, err := os.Create(filename)
 		if err != nil {
-			fmt.Printf("creating file %s: %v", filename, err)
+			fmt.Printf("creating file %s: %v\n", filename, err)
 			return err
 		}
 		defer f.Close()
 		_, err = f.Write(data)
 		if err != nil {
-			fmt.Printf("writing file %s: %v", filename, err)
+			fmt.Printf("writing file %s: %v\n", filename, err)
 		}
 	}
 

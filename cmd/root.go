@@ -38,7 +38,7 @@ to provide more granular information about what the resulting plan contains:
 			config.ConfigFile = configFile
 			err := e.Init()
 			if err != nil {
-				fmt.Printf("Failed to initialize releasepost: %v", err)
+				fmt.Printf("Failed to initialize releasepost: %v\n", err)
 				os.Exit(2)
 			}
 
@@ -52,7 +52,7 @@ to provide more granular information about what the resulting plan contains:
 				fmt.Println("Clean run mode enabled, releasepost will remove any files not created by releasepost in changelogs directories !")
 			}
 			if err != nil {
-				fmt.Printf("Failed to run releasepost: %v", err)
+				fmt.Printf("Failed to run releasepost: %v\n", err)
 				os.Exit(1)
 			}
 
@@ -84,7 +84,7 @@ func init() {
 // Execute executes the root command.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Printf("Failed to execute releasepost: %v", err)
+		fmt.Printf("Failed to execute releasepost: %v\n", err)
 		os.Exit(1)
 	}
 }

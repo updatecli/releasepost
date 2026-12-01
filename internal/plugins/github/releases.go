@@ -89,7 +89,7 @@ func (g *Github) searchReleases() (releases []string, err error) {
 	for {
 		err := g.client.Query(context.Background(), &query, variables)
 		if err != nil {
-			fmt.Printf("\t%s", err)
+			fmt.Printf("\t%s\n", err)
 			return releases, err
 		}
 
@@ -143,6 +143,6 @@ func (g *Github) searchReleases() (releases []string, err error) {
 		variables[varBefore] = githubv4.NewString(githubv4.String(query.Repository.Releases.PageInfo.StartCursor))
 	}
 
-	fmt.Printf("%d releases found", len(releases))
+	fmt.Printf("%d releases found\n", len(releases))
 	return releases, nil
 }
