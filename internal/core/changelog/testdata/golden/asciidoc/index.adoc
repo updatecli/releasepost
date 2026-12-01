@@ -1,0 +1,11 @@
+
+// Disclaimer: this file is generated, do not edit it manually.
+[cols="1,1,1" options="header" frame="ends" grid="rows"]
+|===
+| Name | Author | Published Time
+
+| link:changelogs/v0.2.0[Release 0.2.0(latest)] | Jane Doe (jdoe) | 2024-02-01 00:00:00 +0000 UTC
+
+| link:changelogs/v0.1.0[Release 0.1.0] | John Doe (johnd) | 2024-01-01 00:00:00 +0000 UTC
+
+|===

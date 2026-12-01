@@ -1,0 +1,20 @@
+{
+  "Latest": {
+    "Author": "Jane Doe (jdoe)",
+    "PublishedAt": "2024-02-01 00:00:00 +0000 UTC",
+    "Tag": "v0.2.0"
+  },
+  "Changelogs": [
+    {
+      "Author": "Jane Doe (jdoe)",
+      "PublishedAt": "2024-02-01 00:00:00 +0000 UTC",
+      "Tag": "v0.2.0"
+    },
+    {
+      "Author": "John Doe (johnd)",
+      "PublishedAt": "2024-01-01 00:00:00 +0000 UTC",
+      "Tag": "v0.1.0"
+    }
+  ],
+  "FrontMatters": ""
+}

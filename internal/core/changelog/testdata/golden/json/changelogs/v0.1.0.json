@@ -1,0 +1,12 @@
+{
+  "Changelog": {
+    "Author": "John Doe (johnd)",
+    "DescriptionHTML": "\u003cp\u003eFirst release\u003c/p\u003e",
+    "URL": "https://github.com/acme/app/releases/tag/v0.1.0",
+    "PublishedAt": "2024-01-01 00:00:00 +0000 UTC",
+    "UpdatedAt": "2024-01-01 00:00:00 +0000 UTC",
+    "Tag": "v0.1.0",
+    "Name": "Release 0.1.0"
+  },
+  "FrontMatters": ""
+}
