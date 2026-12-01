@@ -46,8 +46,7 @@ func (c *Config) Load() error {
 	for i := range c.Changelogs {
 		err = c.Changelogs[i].Sanitize(ConfigFile)
 		if err != nil {
-			fmt.Printf("sanitizing changelog configuration for %q: %s", c.Changelogs[i].Name, err)
-			continue
+			return fmt.Errorf("sanitizing changelog configuration for %q: %w", c.Changelogs[i].Name, err)
 		}
 	}
 

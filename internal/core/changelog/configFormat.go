@@ -1,5 +1,17 @@
 package changelog
 
+import "fmt"
+
+const (
+	// LayoutRelease generates one file per release plus an index file.
+	LayoutRelease = "release"
+	// LayoutChangelog generates a single file containing every release, such as CHANGELOG.md.
+	LayoutChangelog = "changelog"
+
+	// defaultChangelogFileName is the default file name, without extension, used by the changelog layout.
+	defaultChangelogFileName = "CHANGELOG"
+)
+
 var (
 	// defaultFormats is the default format used to generate changelog files
 	defaultFormats = []ConfigFormat{
@@ -51,6 +63,16 @@ type ConfigFormat struct {
 	// default: empty
 	//
 	FrontMatters string
+	// Layout defines which files are generated.
+	//
+	// accepted values:
+	//    * release: one file per release in the "changelogs" directory, plus an index file
+	//    * changelog: a single file containing every release, newest first, such as CHANGELOG.md.
+	//      No per-release file is generated and the index file name defaults to "CHANGELOG".
+	//
+	// default: release
+	//
+	Layout string
 }
 
 func (c *ConfigFormat) Sanitize() error {
@@ -58,6 +80,17 @@ func (c *ConfigFormat) Sanitize() error {
 	if c.Extension == "" {
 		c.Extension = "markdown"
 	}
+
+	switch c.Layout {
+	case "", LayoutRelease:
+	case LayoutChangelog:
+		if c.IndexFileName == "" {
+			c.IndexFileName = defaultChangelogFileName
+		}
+	default:
+		return fmt.Errorf("unknown layout %q, accepted values are %q and %q", c.Layout, LayoutRelease, LayoutChangelog)
+	}
+
 	if c.IndexFileName == "" {
 		c.IndexFileName = "index"
 	}
@@ -71,4 +104,22 @@ func (c *ConfigFormat) Sanitize() error {
 	}
 
 	return nil
+}
+
+// isChangelogLayout returns true when the format generates a single changelog file.
+func (c ConfigFormat) isChangelogLayout() bool {
+	return c.Layout == LayoutChangelog
+}
+
+// indexTemplate returns the template used to generate the index file:
+// the user template if any, otherwise the default one for the format layout.
+func (c ConfigFormat) indexTemplate(releaseTemplate, changelogTemplate string) string {
+	switch {
+	case c.IndexFileTemplate != "":
+		return c.IndexFileTemplate
+	case c.isChangelogLayout():
+		return changelogTemplate
+	default:
+		return releaseTemplate
+	}
 }

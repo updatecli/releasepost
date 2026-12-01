@@ -60,6 +60,21 @@ __Information retrieved from link:{{ .Changelog.URL }}[here]__
 {{ end }}
 |===
 `
+
+	// changelogAsciidocTemplate is the template used to generate a single
+	// asciidoctor changelog file, such as CHANGELOG.adoc, with every release newest first.
+	changelogAsciidocTemplate = `{{ with .FrontMatters }}{{ . | trimSuffix "\n" }}
+{{ end }}= Changelog
+// Disclaimer: this file is generated, do not edit it manually.
+{{ range .Changelogs }}
+== {{ if .URL }}link:{{ .URL }}[{{ default .Tag .Name }}]{{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
+{{ if .DescriptionHTML }}
+++++
+{{ .DescriptionHTML | trim }}
+++++
+{{ else if .Description }}
+{{ .Description | trim }}
+{{ end }}{{ end }}`
 )
 
 func toAsciidocFile(data ReleaseData, filename string, fileTemplate string) error {

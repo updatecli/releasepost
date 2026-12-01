@@ -25,6 +25,15 @@ func TestLoad(t *testing.T) {
 			wantErr: "parsing Updatecli compose file",
 		},
 		{
+			name: "invalid format layout",
+			content: ptr(`changelogs:
+  - name: app
+    formats:
+      - layout: single
+`),
+			wantErr: `unknown layout "single"`,
+		},
+		{
 			name:    "empty file",
 			content: ptr(""),
 			check: func(t *testing.T, c Config, _ string) {

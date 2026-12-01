@@ -42,6 +42,19 @@ var (
 * [{{ $release.Name}}](changelogs/{{ $release.Tag }}) {{ if (eq $pos 0) }}(latest){{ end}}
 {{ end }}
 `
+
+	// changelogMarkdownTemplate is the template used to generate a single
+	// markdown changelog file, such as CHANGELOG.md, with every release newest first.
+	// It prefers the markdown description to keep the file readable as plain text.
+	changelogMarkdownTemplate = `{{ with .FrontMatters }}{{ . | trimSuffix "\n" }}
+{{ end }}# Changelog
+{{ range .Changelogs }}
+## {{ if .URL }}[{{ default .Tag .Name }}]({{ .URL }}){{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
+{{ if .Description }}
+{{ .Description | trim }}
+{{ else if .DescriptionHTML }}
+{{ .DescriptionHTML | trim }}
+{{ end }}{{ end }}`
 )
 
 func toMarkdownFile(data ReleaseData, filename string, fileTemplate string) error {
@@ -77,7 +90,9 @@ func toIndexMarkdownFile(data IndexData, filename string, fileTemplate string) e
 		fileTemplate = indexMarkdownTemplate
 	}
 
-	tmpl, err := template.New("markdown").Parse(fileTemplate)
+	tmpl, err := template.New("markdown").
+		Funcs(sprig.FuncMap()).
+		Parse(fileTemplate)
 	if err != nil {
 		return fmt.Errorf("parsing template: %v", err)
 	}

@@ -170,6 +170,8 @@ func TestRun(t *testing.T) {
 		runners []runner.Runner
 		// configs is the number of changelog configurations, defaults to len(runners).
 		configs int
+		// formats is used by every changelog configuration, defaults to the sanitized default.
+		formats []changelog.ConfigFormat
 		// untracked lists files present in the first changelog dir before running.
 		untracked []string
 		clean     bool
@@ -238,6 +240,19 @@ func TestRun(t *testing.T) {
 			},
 		},
 		{
+			name:      "changelog layout with clean keeps files it does not own",
+			runners:   []runner.Runner{fakeRunner{changelogs: testChangelogs}},
+			formats:   []changelog.ConfigFormat{{Extension: "markdown", Layout: changelog.LayoutChangelog}},
+			untracked: []string{"README.md", "go.mod"},
+			clean:     true,
+			wantFiles: map[int][]string{
+				0: {"CHANGELOG.md", "README.md", "go.mod"},
+			},
+			wantStates: map[string]string{
+				"0/CHANGELOG.md": result.CREATEDSTATE,
+			},
+		},
+		{
 			// Init skips changelogs whose runner cannot be created, which leaves
 			// fewer runners than changelog configurations.
 			name:    "changelogs without a runner are skipped",
@@ -270,7 +285,7 @@ func TestRun(t *testing.T) {
 
 			e := Engine{runners: tc.runners}
 			for i := range configs {
-				c := changelog.Config{Dir: filepath.Join(root, string(rune('0'+i)))}
+				c := changelog.Config{Dir: filepath.Join(root, string(rune('0'+i))), Formats: tc.formats}
 				if err := c.Sanitize(filepath.Join(root, "releasepost.yaml")); err != nil {
 					t.Fatalf("Sanitize() unexpected error: %v", err)
 				}
@@ -311,7 +326,10 @@ func TestRun(t *testing.T) {
 
 func TestClean(t *testing.T) {
 	tests := []struct {
-		name          string
+		name string
+		// dir is the directory, relative to the root temp dir, tracked by releasepost.
+		dir string
+		// files and tracked are relative to dir.
 		files         []string
 		tracked       []string
 		clean         bool
@@ -320,12 +338,14 @@ func TestClean(t *testing.T) {
 	}{
 		{
 			name:      "nothing untracked",
+			dir:       "changelogs",
 			files:     []string{"a.md"},
 			tracked:   []string{"a.md"},
 			wantFiles: []string{"a.md"},
 		},
 		{
 			name:          "untracked files are reported but kept",
+			dir:           "changelogs",
 			files:         []string{"a.md", "b.md"},
 			tracked:       []string{"a.md"},
 			wantFiles:     []string{"a.md", "b.md"},
@@ -333,6 +353,7 @@ func TestClean(t *testing.T) {
 		},
 		{
 			name:          "untracked files are removed with clean",
+			dir:           "changelogs",
 			files:         []string{"a.md", "b.md", "c.md"},
 			tracked:       []string{"a.md"},
 			clean:         true,
@@ -341,10 +362,19 @@ func TestClean(t *testing.T) {
 		},
 		{
 			name:      "subdirectories are ignored",
+			dir:       "changelogs",
 			files:     []string{"a.md", "sub/b.md"},
 			tracked:   []string{"a.md"},
 			clean:     true,
 			wantFiles: []string{"a.md", "sub/b.md"},
+		},
+		{
+			name:      "files next to an index file are never removed",
+			dir:       ".",
+			files:     []string{"CHANGELOG.md", "README.md", "go.mod"},
+			tracked:   []string{"CHANGELOG.md"},
+			clean:     true,
+			wantFiles: []string{"CHANGELOG.md", "README.md", "go.mod"},
 		},
 	}
 
@@ -352,7 +382,7 @@ func TestClean(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			resetState(t)
 
-			dir := t.TempDir()
+			dir := filepath.Join(t.TempDir(), tc.dir)
 			for _, f := range tc.files {
 				writeFile(t, filepath.Join(dir, f), f)
 			}
