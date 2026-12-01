@@ -176,3 +176,16 @@ policies:
           ecosystem: "updatecli"
           policy: scaffold
           monitor: active
+  
+  - name: Install Zizmor
+    id: zizmor
+    policy: ghcr.io/updatecli/policies/zizmor/githubaction/scaffold:0.9.0@sha256:8e9864db4f9eed64be25ec24ead1570b7a28074ecbe4e5e6dccba8d2dbd3752a
+    valuesinline:
+      config:
+        rules:
+          secrets-outside-env:
+            disable: true
+
+  - name: Install Typos
+    id: typos
+    policy: ghcr.io/updatecli/policies/typos/githubaction:0.2.0@sha256:95dc62b5a9205df58c39f4070af488d74e757fcf9df4c99a9bd22ce8b95e1b11
