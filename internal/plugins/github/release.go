@@ -71,9 +71,9 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 	var query changelogQuery
 
 	variables := map[string]interface{}{
-		"owner":      githubv4.String(g.Spec.Owner),
-		"repository": githubv4.String(g.Spec.Repository),
-		"tagName":    githubv4.String(versionName),
+		varOwner:      githubv4.String(g.Spec.Owner),
+		varRepository: githubv4.String(g.Spec.Repository),
+		varTagName:    githubv4.String(versionName),
 	}
 
 	err := g.client.Query(context.Background(), &query, variables)

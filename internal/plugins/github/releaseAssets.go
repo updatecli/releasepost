@@ -53,10 +53,10 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 	var query releaseAssetsQuery
 
 	variables := map[string]interface{}{
-		"owner":      githubv4.String(g.Spec.Owner),
-		"repository": githubv4.String(g.Spec.Repository),
-		"tagName":    githubv4.String(versionName),
-		"before":     (*githubv4.String)(nil),
+		varOwner:      githubv4.String(g.Spec.Owner),
+		varRepository: githubv4.String(g.Spec.Repository),
+		varTagName:    githubv4.String(versionName),
+		varBefore:     (*githubv4.String)(nil),
 	}
 
 	for {
@@ -77,7 +77,7 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 		if !query.Repository.Release.ReleaseAssets.PageInfo.HasPreviousPage {
 			break
 		}
-		variables["before"] = githubv4.NewString(githubv4.String(query.Repository.Release.ReleaseAssets.PageInfo.StartCursor))
+		variables[varBefore] = githubv4.NewString(githubv4.String(query.Repository.Release.ReleaseAssets.PageInfo.StartCursor))
 	}
 
 	fmt.Printf("\t=> found %d assets\n", len(results))
