@@ -1,4 +1,3 @@
-# Git repository that every policy and local pipeline updates
 scm:
   enabled: true
   kind: github

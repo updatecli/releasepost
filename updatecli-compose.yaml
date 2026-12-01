@@ -9,25 +9,26 @@ policies:
     config:
       - updatecli/updatecli.d/
 
-  - name: Update golangci-lint
-    id: golangci-lint
-    policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.9.0@sha256:caccf9fe8fd42ffb113bf949cdf00f0bace80df1e59eadbd3cfcfbbfe5271161
-    valuesinline:
-      name: "deps: bump golangci-lint in GitHub workflows"
-      pipelineid: golangci-lint
-
   - name: Update Dockerfile base image
     id: dockerfile
     policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.10.0@sha256:f43897fa3352cffb268c2a60790368b521e318ea32305d2c450aa941b598ea3a
     valuesinline:
       pipelineid: dockerfile
+      # Distroless images have no creation date to filter on, so wait 14 days before merging instead
+      merge:
+        strategy: client
+        after: 336h
 
   - name: Update GitHub actions
     id: githubaction
     policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
     valuesinline:
       pipelineid: githubaction
+      merge:
+        strategy: auto
       spec:
+        age:
+          minimum: 14d
         ignore:
           # These workflows are rewritten by the "Configure Updatecli workflows" entry below
           - path: ".github/workflows/updatecli*.yaml"
@@ -37,6 +38,9 @@ policies:
     policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.12.0@sha256:6b53297d62350862ce1205fc183539c985464b97678404f7da9c133a442b0576
     valuesinline:
       pipelineid: updatecli-policies
+      merge:
+        strategy: client
+        after: 24h
       pipeline:
         labels:
           ecosystem: "updatecli"
@@ -56,14 +60,15 @@ policies:
       pipelineid: golang-major
       groupby: individual
       spec:
+        age:
+          minimum: 14d
         # The Go version is updated by the "Golang Version" entry
         onlygomodule: true
         versionfilter:
           kind: semver
           pattern: majoronly
         only:
-          # This repository contains other go.sum file used for testing.
-          # So we want to be sure that we only update the one at the root of the repository
+          # Other go.mod files in this repository are test data
           - path: "go.mod"
 
   - name: Minor Golang Module update
@@ -73,15 +78,18 @@ policies:
       name: "deps(golang): Bump Minor version for Golang module"
       pipelineid: golang-minor
       groupby: individual
+      merge:
+        strategy: auto
       spec:
+        age:
+          minimum: 14d
         # The Go version is updated by the "Golang Version" entry
         onlygomodule: true
         versionfilter:
           kind: semver
           pattern: minor
         only:
-          # This repository contains other go.sum file used for testing.
-          # So we want to be sure that we only update the one at the root of the repository
+          # Other go.mod files in this repository are test data
           - path: "go.mod"
         ignore:
           # Updated by the "Updatecli Golang module" entry
@@ -93,7 +101,6 @@ policies:
             only:
               - modules:
                   "github.com/Masterminds/*": ""
-          # GitHub API client
           - name: github-api
             only:
               - modules:
@@ -107,6 +114,9 @@ policies:
       name: "deps(golang): Bump Updatecli Golang module"
       pipelineid: golang-updatecli
       groupby: all
+      merge:
+        strategy: client
+        after: 24h
       spec:
         onlygomodule: true
         versionfilter:
@@ -125,6 +135,9 @@ policies:
       name: "deps(golang): security updates for Golang modules"
       pipelineid: golang-vulnerability
       groupby: individual
+      # Security fixes are not delayed, and age can't be combined with vulnerability
+      merge:
+        strategy: auto
       spec:
         vulnerability:
           minseverity: "high"
@@ -143,6 +156,9 @@ policies:
     policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.3.0@sha256:fd4a504b762f5b6493947985759f8be93f9bfc22175cddbdd4a41e77fc03b414
     valuesinline:
       pipelineid: updatecli-workflows
+      merge:
+        strategy: client
+        after: 24h
       gha:
         golang:
           enabled: true
