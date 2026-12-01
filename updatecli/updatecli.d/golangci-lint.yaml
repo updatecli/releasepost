@@ -1,0 +1,50 @@
+# Replaces the golangci-lint/githubaction policy, which can't wait for a release to age.
+name: "deps(golangci-lint): bump golangci-lint version"
+pipelineid: golangci-lint
+version: "0.125.0"
+
+sources:
+  golangci-lint:
+    name: Get the latest golangci-lint release
+    kind: githubrelease
+    spec:
+      owner: golangci
+      repository: golangci-lint
+      versionfilter:
+        kind: semver
+      age:
+        minimum: 14d
+
+targets:
+  golangci-lint:
+    name: 'deps(golangci-lint): bump golangci-lint to {{ source "golangci-lint" }}'
+    kind: yaml
+    scmid: default
+    sourceid: golangci-lint
+    spec:
+      engine: yamlpath
+      key: '$.jobs.*.steps[?(@.uses =~ /^golangci\/golangci-lint-action/)].with.version'
+      files:
+        - ".github/workflows/*"
+      searchpattern: true
+
+actions:
+  default:
+    kind: github/pullrequest
+    scmid: default
+    spec:
+      merge:
+        strategy: auto
+      labels:
+        - dependencies
+
+scms:
+  default:
+    kind: github
+    spec:
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      username: '{{ .scm.username }}'
