@@ -10,7 +10,7 @@ import (
 
 	"github.com/mitchellh/mapstructure"
 	"github.com/shurcooL/githubv4"
-	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
+	"github.com/updatecli/releasepost/internal/plugins/release"
 	"golang.org/x/oauth2"
 )
 
@@ -27,10 +27,9 @@ GitHub contains settings to interact with GitHub
 */
 type Github struct {
 	// Spec contains inputs coming from updatecli configuration
-	Spec          Spec
-	client        gitHubClient
-	releaseType   ReleaseType
-	versionFilter version.Filter
+	Spec   Spec
+	client gitHubClient
+	filter release.Filter
 	// rateLimit tracks the GitHub API credits used by the queries of a run
 	rateLimit rateLimitUsage
 }
@@ -75,9 +74,9 @@ func New(s interface{}) (*Github, error) {
 		newSpec.URL = "https://" + newSpec.URL
 	}
 
-	newFilters, err := newSpec.VersionFilter.Init()
+	filter, err := release.NewFilter(newSpec.TypeFilter, newSpec.VersionFilter)
 	if err != nil {
-		return &Github{}, fmt.Errorf("initializing version filter: %w", err)
+		return &Github{}, err
 	}
 
 	// Initialize github client
@@ -87,16 +86,8 @@ func New(s interface{}) (*Github, error) {
 	httpClient := oauth2.NewClient(context.Background(), src)
 
 	g := Github{
-		Spec:          newSpec,
-		versionFilter: newFilters,
-	}
-
-	if newSpec.TypeFilter != nil {
-		g.releaseType = *newSpec.TypeFilter
-	} else {
-		g.releaseType = ReleaseType{
-			Release: true,
-		}
+		Spec:   newSpec,
+		filter: filter,
 	}
 
 	if strings.HasSuffix(newSpec.URL, "github.com") {

@@ -462,6 +462,18 @@ func TestSaveIndexToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "changelog layout keeps the indentation of a description",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog},
+				{Extension: "asciidoc", Layout: LayoutChangelog},
+			},
+			changelogs: []Spec{{Tag: "v1.0.0", Description: "\r\n\n    go install example.com/app\n\nNotes\r\n\n"}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md":   {"## v1.0.0\n\n    go install example.com/app\n\nNotes\n"},
+				"CHANGELOG.adoc": {"== v1.0.0\n\n    go install example.com/app\n\nNotes\n"},
+			},
+		},
+		{
 			name: "brackets in release names are escaped in links",
 			formats: []ConfigFormat{
 				{Extension: "markdown", Layout: LayoutChangelog},
@@ -471,6 +483,17 @@ func TestSaveIndexToDisk(t *testing.T) {
 			wantContains: map[string][]string{
 				"CHANGELOG.md":   {`## [v1.0 \[beta\]](https://example.com/v1.0.0)`},
 				"CHANGELOG.adoc": {`== link:https://example.com/v1.0.0[v1.0 [beta\]]`},
+			},
+		},
+		{
+			name: "custom index templates can use the latest release",
+			formats: []ConfigFormat{
+				{Extension: "markdown", IndexFileTemplate: "latest: {{ .Latest.Tag }} {{ .Latest.Description }}"},
+				{Extension: "asciidoc", IndexFileTemplate: "latest: {{ .Latest.Tag }} {{ .Latest.Description }}"},
+			},
+			wantContains: map[string][]string{
+				"index.md":   {"latest: v0.2.0 Second release"},
+				"index.adoc": {"latest: v0.2.0 Second release"},
 			},
 		},
 		{

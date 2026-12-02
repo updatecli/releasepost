@@ -98,41 +98,15 @@ func (g *Github) searchReleases() (releases []string, err error) {
 		for i := len(query.Repository.Releases.Edges) - 1; i >= 0; i-- {
 			node := query.Repository.Releases.Edges[i]
 
-			// versionfilter.Search returns the last matching item from the version list
-			// Since we only provide one element in the list, we can safely assume that no element
-			// will be returned if the version doesn't match the pattern
-			foundVersion, err := g.versionFilter.Search([]string{node.Node.TagName})
-			if err != nil {
+			if !g.filter.Match(node.Node.TagName, node.Node.IsDraft, node.Node.IsPrerelease, node.Node.IsLatest) {
 				continue
 			}
 
-			if foundVersion.ParsedVersion == "" {
-				continue
-			}
+			releases = append(releases, node.Node.TagName)
 
-			// If releaseType.Latest is set to true, then it means
-			// we only care about identifying the latest release
-			if g.releaseType.Latest {
-				if node.Node.IsLatest {
-					releases = append(releases, node.Node.TagName)
-					break
-				}
-				// Check if the next release is of type "latest"
-				continue
-			}
-
-			if node.Node.IsDraft {
-				if g.releaseType.Draft {
-					releases = append(releases, node.Node.TagName)
-				}
-			} else if node.Node.IsPrerelease {
-				if g.releaseType.PreRelease {
-					releases = append(releases, node.Node.TagName)
-				}
-			} else {
-				if g.releaseType.Release {
-					releases = append(releases, node.Node.TagName)
-				}
+			// Only one release is flagged as latest
+			if g.filter.Type.Latest {
+				break
 			}
 		}
 

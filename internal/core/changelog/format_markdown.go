@@ -45,13 +45,14 @@ var (
 
 	// changelogMarkdownTemplate is the template used to generate a single
 	// markdown changelog file, such as CHANGELOG.md, with every release newest first.
-	// It prefers the markdown description to keep the file readable as plain text.
+	// It prefers the markdown description to keep the file readable as plain text,
+	// and only trims its surrounding line breaks, as leading spaces start a code block.
 	changelogMarkdownTemplate = `{{ with .FrontMatters }}{{ . | trimSuffix "\n" }}
 {{ end }}# Changelog
 {{ range .Changelogs }}
 ## {{ if .URL }}[{{ default .Tag .Name | replace "[" "\\[" | replace "]" "\\]" }}]({{ .URL }}){{ else }}{{ default .Tag .Name }}{{ end }}{{ if .PublishedAt }} - {{ .PublishedAt | trunc 10 }}{{ end }}
 {{ if .Description }}
-{{ .Description | trim }}
+{{ .Description | trimAll "\r\n" }}
 {{ else if .DescriptionHTML }}
 {{ .DescriptionHTML | trim }}
 {{ end }}{{ end }}`

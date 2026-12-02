@@ -41,6 +41,8 @@ type Config struct {
 	//
 	// accepted values:
 	//   * github
+	//   * gitlab
+	//   * gitea, which also supports Forgejo and Codeberg
 	//
 	Kind string
 	// format specifies the format of the changelog to generate.
@@ -191,7 +193,10 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 	for _, format := range c.Formats {
 		var err error
 
+		// Each format gets its own data, so the json index shortening the changelogs
+		// doesn't affect the formats generated after it.
 		data := IndexData{
+			Latest:     changelogs[0],
 			Changelogs: changelogs,
 		}
 

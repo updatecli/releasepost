@@ -2,7 +2,8 @@
 
 *Repost changelogs to your static website*
 
-Releasepost can generate json, markdown, and asciidoctor files.
+Releasepost retrieves release notes from GitHub, GitLab, or a Gitea compatible forge such as Forgejo or Codeberg.
+It can generate json, markdown, and asciidoctor files.
 
 By default, releasepost creates one file per release note, plus one additional index file.
 It can also collect every release note into a single file such as `CHANGELOG.md` (see [Single changelog file](#single-changelog-file)).
@@ -16,7 +17,7 @@ The configuration file uses the YAML format and accepts the following parameters
 
 - `name` defines the changelog name to monitor. It is used to identify a changelog configuration among differentts ones.
 - `dir` defines the directory where to mirror the release note
-- `kind` defines the kind of changelog to mirror, for example `github`
+- `kind` defines the kind of changelog to mirror: `github` (default), `gitlab`, or `gitea`
 - `formats` defines a list of format parameters for the mirrored changelog.
 - `spec` defines specific parameters to a kind of mirror.
 
@@ -60,7 +61,7 @@ Each entry of `formats` accepts the following parameters:
 
 ### Single changelog file
 
-The `changelog` layout generates a single `CHANGELOG.md` from your published GitHub releases:
+The `changelog` layout generates a single `CHANGELOG.md` from your published releases:
 
 ```
 changelogs:
@@ -129,6 +130,81 @@ The following environment variables will be used as a fallback
 * `GITHUB_TOKEN` used to set the token
 * `GITHUB_URL` used to set the GitHub url
 * `GITHUB_ACTOR` used to set the GitHub username
+
+### GitLab
+
+#### Credentials
+
+A token isn't needed to read the releases of a public project.
+For a private project, use a personal, project, or group access token with the `read_api` scope.
+
+#### Configuration
+
+```
+changelogs:
+  - kind: gitlab
+    spec:
+      # Define the GitLab user, group, or subgroup owning the project
+      owner: gitlab-org
+      # Define the GitLab project
+      repository: gitlab-runner
+      # Define the release type to retrieve
+      # GitLab has no draft release, and an upcoming release is a pre-release
+      typefilter:
+        prerelease: false
+        release: true
+        latest: false
+      # Define the GitLab url, for a self-managed instance
+      url: https://gitlab.com
+      # Define the token used to authenticate
+      token: xxx
+```
+
+The following environment variables will be used as a fallback
+
+* `GITLAB_TOKEN` used to set the token
+* `CI_SERVER_URL` used to set the GitLab url
+* `CI_PROJECT_PATH` used to set owner and repository, when both are empty
+
+The latest release is the newest release that isn't upcoming.
+
+### Gitea
+
+The `gitea` kind works with any Gitea compatible forge, such as Gitea, Forgejo, or Codeberg.
+
+#### Credentials
+
+A token isn't needed to read the releases of a public repository.
+For a private repository, use an access token with the `read:repository` scope.
+
+#### Configuration
+
+```
+changelogs:
+  - kind: gitea
+    spec:
+      # Define the url of the forge
+      url: https://codeberg.org
+      # Define the owner
+      owner: forgejo
+      # Define the repository
+      repository: forgejo
+      # Define the release type to retrieve
+      typefilter:
+        draft: false
+        prerelease: false
+        release: true
+        latest: false
+      # Define the token used to authenticate
+      token: xxx
+```
+
+The following environment variables will be used as a fallback
+
+* `GITEA_TOKEN` used to set the token
+* `GITEA_URL` used to set the forge url
+
+The latest release is the newest release that is neither a draft nor a pre-release.
 
 ## Integration
 

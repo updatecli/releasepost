@@ -82,3 +82,26 @@ changelogs:
     spec:
       owner: updatecli
       repository: udash
+  - kind: gitlab
+    dir: dist/gitlab-runner
+    formats:
+      - extension: markdown
+        layout: changelog
+    spec:
+      owner: gitlab-org
+      repository: gitlab-runner
+      versionfilter:
+        kind: semver
+        pattern: ">=18.0.0"
+  - kind: gitea
+    dir: dist/forgejo
+    formats:
+      - extension: markdown
+        layout: changelog
+    spec:
+      url: codeberg.org
+      owner: forgejo
+      repository: forgejo
+      versionfilter:
+        kind: semver
+        pattern: ">=13.0.0"
