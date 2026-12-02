@@ -1,6 +1,7 @@
 package github
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,6 +45,11 @@ func (s *Spec) validate() (errs []error) {
 
 	if len(required) > 0 {
 		errs = append(errs, fmt.Errorf("github parameter(s) required: [%v]", strings.Join(required, ",")))
+	}
+
+	// The GitHub GraphQL API rejects anonymous queries.
+	if len(s.Token) == 0 {
+		errs = append(errs, errors.New("github token required: set token or the GITHUB_TOKEN environment variable"))
 	}
 
 	return errs

@@ -172,20 +172,27 @@ func TestNew(t *testing.T) {
 			wantErr: "expected a map",
 		},
 		{
+			name:    "token is required",
+			spec:    map[string]any{"owner": "acme", "repository": "app"},
+			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+		},
+		{
 			name: "invalid version filter",
 			spec: map[string]any{
 				"owner":         "acme",
 				"repository":    "app",
+				"token":         "secret",
 				"versionfilter": map[string]any{"kind": "unknown"},
 			},
 			wantErr: "initializing version filter",
 		},
 		{
 			name: "defaults",
-			spec: map[string]any{"owner": "acme", "repository": "app"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret"},
 			wantSpec: Spec{
 				Owner:         "acme",
 				Repository:    "app",
+				Token:         "secret",
 				URL:           "https://github.com",
 				VersionFilter: version.Filter{},
 			},
@@ -193,30 +200,33 @@ func TestNew(t *testing.T) {
 		},
 		{
 			name: "enterprise url gets an https scheme",
-			spec: map[string]any{"owner": "acme", "repository": "app", "url": "github.example.com"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "github.example.com"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "https://github.example.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
 		},
 		{
 			name: "trailing slash is removed",
-			spec: map[string]any{"owner": "acme", "repository": "app", "url": "https://github.com/"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "https://github.com/"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "https://github.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
 		},
 		{
 			name: "http url is kept",
-			spec: map[string]any{"owner": "acme", "repository": "app", "url": "http://ghe.local"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "http://ghe.local"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "http://ghe.local",
 			},
 			wantReleaseType: ReleaseType{Release: true},
@@ -226,11 +236,13 @@ func TestNew(t *testing.T) {
 			spec: map[string]any{
 				"owner":      "acme",
 				"repository": "app",
+				"token":      "secret",
 				"typefilter": map[string]any{"draft": true, "prerelease": true},
 			},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "https://github.com",
 				TypeFilter: &ReleaseType{Draft: true, PreRelease: true},
 			},
@@ -251,10 +263,11 @@ func TestNew(t *testing.T) {
 		{
 			name: "owner and repository come from GITHUB_REPOSITORY",
 			spec: map[string]any{},
-			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app", "GITHUB_TOKEN": "gh-token"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "gh-token",
 				URL:        "https://github.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
@@ -384,10 +397,20 @@ func TestSpecValidate(t *testing.T) {
 		spec    Spec
 		wantErr string
 	}{
-		{name: "valid", spec: Spec{Owner: "acme", Repository: "app"}},
-		{name: "missing owner", spec: Spec{Repository: "app"}, wantErr: "github parameter(s) required: [owner]"},
-		{name: "missing repository", spec: Spec{Owner: "acme"}, wantErr: "github parameter(s) required: [repository]"},
-		{name: "missing both", spec: Spec{}, wantErr: "github parameter(s) required: [owner,repository]"},
+		{name: "valid", spec: Spec{Owner: "acme", Repository: "app", Token: "secret"}},
+		{name: "missing owner", spec: Spec{Repository: "app", Token: "secret"}, wantErr: "github parameter(s) required: [owner]"},
+		{name: "missing repository", spec: Spec{Owner: "acme", Token: "secret"}, wantErr: "github parameter(s) required: [repository]"},
+		{name: "missing both", spec: Spec{Token: "secret"}, wantErr: "github parameter(s) required: [owner,repository]"},
+		{
+			name:    "missing token",
+			spec:    Spec{Owner: "acme", Repository: "app"},
+			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+		},
+		{
+			name: "missing everything",
+			wantErr: "github parameter(s) required: [owner,repository]\n" +
+				"github token required: set token or the GITHUB_TOKEN environment variable",
+		},
 	}
 
 	for _, tc := range tests {
@@ -399,8 +422,8 @@ func TestSpecValidate(t *testing.T) {
 				}
 				return
 			}
-			if len(errs) != 1 || errs[0].Error() != tc.wantErr {
-				t.Errorf("validate() = %v, want [%s]", errs, tc.wantErr)
+			if got := errors.Join(errs...); got == nil || got.Error() != tc.wantErr {
+				t.Errorf("validate() = %v, want %q", got, tc.wantErr)
 			}
 		})
 	}
