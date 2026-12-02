@@ -96,7 +96,7 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 
 	assets, err := g.getReleaseAssets(versionName)
 	if err != nil {
-		return nil, fmt.Errorf("unable to retrieve assets for %s on %q", versionName, URL)
+		return nil, fmt.Errorf("unable to retrieve assets for %s on %q: %w", versionName, URL, err)
 	}
 
 	releaseAssets := make([]changelog.AssetSpec, len(assets))

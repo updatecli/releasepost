@@ -287,7 +287,7 @@ func TestChangelog(t *testing.T) {
 			name:      "assets query error",
 			releases:  map[string]queriedRelease{"v1.0.0": release},
 			assetsErr: errQuery,
-			wantErr:   `unable to retrieve assets for v1.0.0 on "https://github.com/acme/app"`,
+			wantErr:   `unable to retrieve assets for v1.0.0 on "https://github.com/acme/app": ` + errQuery.Error(),
 		},
 	}
 
