@@ -15,15 +15,18 @@ import (
 	changelogQuery defines a github v4 API query to retrieve the changelog of a given release
 	https://docs.github.com/en/graphql/reference/objects#release
 
+	The release is retrieved by its node ID, as draft releases can't be retrieved by tag name.
+
 	https://developer.github.com/v4/explorer/
 
 # Query
 
-	query getLatestRelease($owner: String!, $repository: String!){
-		repository(owner: $owner, name: $repository){
-			release(tagName: "v0.17.0"){
+	query getRelease($id: ID!){
+		node(id: $id){
+			... on Release {
 				description
 				publishedAt
+				tagName
 				url
 			}
 		}
@@ -32,15 +35,14 @@ import (
 # Variables
 
 	{
-		"owner": "updatecli",
-		"repository": "updatecli"
+		"id": "RE_kwDOxxxxxxxx"
 	}
 */
 type changelogQuery struct {
-	RateLimit  RateLimit
-	Repository struct {
-		Release queriedRelease `graphql:"release(tagName: $tagName)"`
-	} `graphql:"repository(owner: $owner, name: $repository)"`
+	RateLimit RateLimit
+	Node      struct {
+		Release queriedRelease `graphql:"... on Release"`
+	} `graphql:"node(id: $id)"`
 }
 
 type queriedRelease struct {
@@ -49,13 +51,10 @@ type queriedRelease struct {
 	DescriptionHTML string `graphql:"descriptionHTML"`
 	PublishedAt     time.Time
 	Name            string
-	Tag             tagRef
-	Url             string
-	UpdatedAt       time.Time
-}
-
-type tagRef struct {
-	Name string
+	// TagName is always set, while the tag itself may not exist yet for a draft release.
+	TagName   string
+	Url       string
+	UpdatedAt time.Time
 }
 
 type user struct {
@@ -64,17 +63,17 @@ type user struct {
 }
 
 /*
-changelog returns a changelog description based on a release name
+changelog returns the changelog of a release found by searchReleases
 */
-func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
+func (g *Github) changelog(release releaseNode) (*changelog.Spec, error) {
+
+	versionName := release.TagName
 
 	fmt.Printf("Looking for release information related to version %s from %s/%s\n", versionName, g.Spec.Owner, g.Spec.Repository)
 	var query changelogQuery
 
 	variables := map[string]interface{}{
-		varOwner:      githubv4.String(g.Spec.Owner),
-		varRepository: githubv4.String(g.Spec.Repository),
-		varTagName:    githubv4.String(versionName),
+		varID: githubv4.ID(release.ID),
 	}
 
 	err := g.client.Query(context.Background(), &query, variables)
@@ -90,11 +89,11 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 		return nil, err
 	}
 
-	if len(query.Repository.Release.Url) == 0 {
+	if len(query.Node.Release.Url) == 0 {
 		return nil, fmt.Errorf("no GitHub Release found for %s on %q", versionName, URL)
 	}
 
-	assets, err := g.getReleaseAssets(versionName)
+	assets, err := g.getReleaseAssets(release)
 	if err != nil {
 		return nil, fmt.Errorf("unable to retrieve assets for %s on %q: %w", versionName, URL, err)
 	}
@@ -110,14 +109,14 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 	}
 
 	return &changelog.Spec{
-		Author:          author(query.Repository.Release.Author.Name, query.Repository.Release.Author.Login),
+		Author:          author(query.Node.Release.Author.Name, query.Node.Release.Author.Login),
 		Assets:          releaseAssets,
-		Description:     query.Repository.Release.Description,
-		DescriptionHTML: query.Repository.Release.DescriptionHTML,
-		PublishedAt:     query.Repository.Release.PublishedAt.String(),
-		Name:            query.Repository.Release.Name,
-		Tag:             query.Repository.Release.Tag.Name,
-		UpdatedAt:       query.Repository.Release.UpdatedAt.String(),
-		URL:             query.Repository.Release.Url,
+		Description:     query.Node.Release.Description,
+		DescriptionHTML: query.Node.Release.DescriptionHTML,
+		PublishedAt:     query.Node.Release.PublishedAt.String(),
+		Name:            query.Node.Release.Name,
+		Tag:             query.Node.Release.TagName,
+		UpdatedAt:       query.Node.Release.UpdatedAt.String(),
+		URL:             query.Node.Release.Url,
 	}, nil
 }

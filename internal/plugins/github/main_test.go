@@ -33,11 +33,11 @@ type fakeClient struct {
 	releasePages []repositoryRelease
 	releasesErr  error
 
-	// releases maps a tag name to the release returned to changelogQuery.
+	// releases maps a release ID to the release returned to changelogQuery.
 	releases     map[string]queriedRelease
 	changelogErr error
 
-	// assetPages maps a tag name to the pages returned to releaseAssetsQuery.
+	// assetPages maps a release ID to the pages returned to releaseAssetsQuery.
 	assetPages map[string][]releaseAssetsConnection
 	assetsErr  error
 
@@ -67,13 +67,13 @@ func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) e
 		if f.changelogErr != nil {
 			return f.changelogErr
 		}
-		query.Repository.Release = f.releases[tagOf(variables)]
+		query.Node.Release = f.releases[idOf(variables)]
 
 	case *releaseAssetsQuery:
-		tag := tagOf(variables)
+		id := idOf(variables)
 		n := 0
 		for _, c := range f.calls["assets"] {
-			if tagOf(c) == tag {
+			if idOf(c) == id {
 				n++
 			}
 		}
@@ -81,15 +81,15 @@ func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) e
 		if f.assetsErr != nil {
 			return f.assetsErr
 		}
-		pages := f.assetPages[tag]
+		pages := f.assetPages[id]
 		if len(pages) == 0 {
-			query.Repository.Release.ReleaseAssets = releaseAssetsConnection{}
+			query.Node.Release.ReleaseAssets = releaseAssetsConnection{}
 			return nil
 		}
 		if n >= len(pages) {
-			return fmt.Errorf("unexpected assets query #%d for %s", n+1, tag)
+			return fmt.Errorf("unexpected assets query #%d for %s", n+1, id)
 		}
-		query.Repository.Release.ReleaseAssets = pages[n]
+		query.Node.Release.ReleaseAssets = pages[n]
 
 	default:
 		return fmt.Errorf("unexpected query type %T", q)
@@ -116,9 +116,11 @@ func (f *fakeClient) beforeCursors(kind string) []string {
 	return cursors
 }
 
-func tagOf(variables map[string]any) string {
-	tag, _ := variables["tagName"].(githubv4.String)
-	return string(tag)
+// idOf returns the release ID variable of a query.
+// githubv4 declares a string variable with the GraphQL ID type.
+func idOf(variables map[string]any) string {
+	id, _ := variables["id"].(string)
+	return id
 }
 
 // clearEnv unsets every environment variable read by mergeFromEnv for the test duration.

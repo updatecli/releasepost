@@ -9,10 +9,10 @@ import (
 )
 
 type releaseAssetsQuery struct {
-	RateLimit  RateLimit
-	Repository struct {
-		Release queriedReleaseAsset `graphql:"release(tagName: $tagName)"`
-	} `graphql:"repository(owner: $owner, name: $repository)"`
+	RateLimit RateLimit
+	Node      struct {
+		Release queriedReleaseAsset `graphql:"... on Release"`
+	} `graphql:"node(id: $id)"`
 }
 
 type releaseAssetNode struct {
@@ -44,7 +44,9 @@ type queriedReleaseAsset struct {
 /*
 getReleaseAssets returns a list of assets for a given release
 */
-func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error) {
+func (g *Github) getReleaseAssets(release releaseNode) ([]releaseAssetNode, error) {
+
+	versionName := release.TagName
 
 	results := []releaseAssetNode{}
 
@@ -52,10 +54,8 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 	var query releaseAssetsQuery
 
 	variables := map[string]interface{}{
-		varOwner:      githubv4.String(g.Spec.Owner),
-		varRepository: githubv4.String(g.Spec.Repository),
-		varTagName:    githubv4.String(versionName),
-		varBefore:     (*githubv4.String)(nil),
+		varID:     githubv4.ID(release.ID),
+		varBefore: (*githubv4.String)(nil),
 	}
 
 	for {
@@ -66,16 +66,16 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 
 		g.rateLimit.add(query.RateLimit)
 
-		for i := len(query.Repository.Release.ReleaseAssets.Edges) - 1; i >= 0; i-- {
-			node := query.Repository.Release.ReleaseAssets.Edges[i]
+		for i := len(query.Node.Release.ReleaseAssets.Edges) - 1; i >= 0; i-- {
+			node := query.Node.Release.ReleaseAssets.Edges[i]
 
 			results = append(results, node.Node)
 		}
 
-		if !query.Repository.Release.ReleaseAssets.PageInfo.HasPreviousPage {
+		if !query.Node.Release.ReleaseAssets.PageInfo.HasPreviousPage {
 			break
 		}
-		variables[varBefore] = githubv4.NewString(githubv4.String(query.Repository.Release.ReleaseAssets.PageInfo.StartCursor))
+		variables[varBefore] = githubv4.NewString(githubv4.String(query.Node.Release.ReleaseAssets.PageInfo.StartCursor))
 	}
 
 	fmt.Printf("\t=> found %d assets\n", len(results))

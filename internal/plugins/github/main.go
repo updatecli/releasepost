@@ -20,7 +20,7 @@ const (
 	// Names of the variables passed to the GitHub GraphQL queries
 	varOwner      = "owner"
 	varRepository = "repository"
-	varTagName    = "tagName"
+	varID         = "id"
 	varBefore     = "before"
 
 	// githubComGraphQLEndpoint is the GraphQL API endpoint of github.com

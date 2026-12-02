@@ -11,7 +11,7 @@ Run retrieves the changelog from GitHub.
 */
 func (g Github) Run() ([]changelog.Spec, error) {
 
-	var releases []string
+	var releases []releaseNode
 	var err error
 	var changelogs []changelog.Spec
 
@@ -27,7 +27,7 @@ func (g Github) Run() ([]changelog.Spec, error) {
 	}
 
 	for i := range releases {
-		fmt.Printf("Release found: %s\n", releases[i])
+		fmt.Printf("Release found: %s\n", releases[i].TagName)
 
 		var changelog *changelog.Spec
 

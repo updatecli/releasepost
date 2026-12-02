@@ -49,6 +49,9 @@ type releasesQuery struct {
 	} `graphql:"repository(owner: $owner, name: $repository)"`
 }
 type releaseNode struct {
+	// ID is the GitHub node ID of the release, used to retrieve it,
+	// as draft releases can't be retrieved by tag name.
+	ID           string
 	Name         string
 	TagName      string
 	IsDraft      bool
@@ -70,7 +73,7 @@ searchReleases return every releases from the github api
 ordered by reverse order of created time.
 Draft and pre-releases are filtered out.
 */
-func (g *Github) searchReleases() (releases []string, err error) {
+func (g *Github) searchReleases() (releases []releaseNode, err error) {
 
 	fmt.Println("Searching releases")
 
@@ -102,7 +105,7 @@ pages:
 				continue
 			}
 
-			releases = append(releases, node.Node.TagName)
+			releases = append(releases, node.Node)
 
 			// Only one release is flagged as latest, so older pages don't need to be retrieved.
 			if g.filter.Type.Latest {
