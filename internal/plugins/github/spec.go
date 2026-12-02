@@ -19,7 +19,7 @@ type Spec struct {
 	// TypeFilter specifies the GitHub Release type to retrieve.
 	TypeFilter *ReleaseType `yaml:",omitempty"`
 	// "token" specifies the credential used to authenticate with GitHub API.
-	Token string `yaml:",omitempty" jsonschema:"required"`
+	Token string `yaml:",omitempty"`
 	// url specifies the default github url in case of GitHub enterprise
 	//
 	// default:
@@ -47,9 +47,9 @@ func (s *Spec) validate() (errs []error) {
 		errs = append(errs, fmt.Errorf("github parameter(s) required: [%v]", strings.Join(required, ",")))
 	}
 
-	// The GitHub GraphQL API rejects anonymous queries.
-	if len(s.Token) == 0 {
-		errs = append(errs, errors.New("github token required: set token or the GITHUB_TOKEN environment variable"))
+	// Draft releases are only visible to users with push access to the repository.
+	if len(s.Token) == 0 && s.TypeFilter != nil && s.TypeFilter.Draft {
+		errs = append(errs, errors.New("github token required to retrieve draft releases: set token or the GITHUB_TOKEN environment variable"))
 	}
 
 	return errs

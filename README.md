@@ -26,7 +26,7 @@ The following example can be used for a HUGO website
 
 **Command**
 ```
-export GITHUB_TOKEN=<insert read-only token>
+export GITHUB_TOKEN=<insert read-only token, optional for public repositories>
 releasepost --config .releasepost.yaml
 ```
 
@@ -97,8 +97,12 @@ With `extension: asciidoc` it generates `CHANGELOG.adoc`, and with `extension: j
 
 #### Credentials
 
-GitHub integration requires a read-only personal access token.
-The token must have enough permission to read release information.
+A token isn't needed to read the releases of a public repository.
+Without a token, GitHub limits releasepost to 60 requests per hour, which is enough for a few repositories:
+releasepost needs one request per 50 releases, plus one per release author.
+
+Use a token to read a private repository, to retrieve draft releases, or to raise the limit to 5,000 requests per hour.
+A fine-grained personal access token only needs the `Contents` repository permission, read-only.
 
 #### Configuration
 
@@ -124,9 +128,9 @@ changelogs:
 
 The following environment variables will be used as a fallback
 
-* `GITHUB_REPOSITORY` used to set owner and repository
-* `GITHUB_TOKEN` used to set the token
-* `GITHUB_URL` used to set the GitHub url
+* `RELEASEPOST_GITHUB_REPOSITORY` or `GITHUB_REPOSITORY` used to set owner and repository
+* `RELEASEPOST_GITHUB_TOKEN` or `GITHUB_TOKEN` used to set the token
+* `RELEASEPOST_GITHUB_URL` or `GITHUB_URL` used to set the GitHub url
 
 ### GitLab
 

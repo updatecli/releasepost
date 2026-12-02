@@ -1,33 +1,25 @@
 package github
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
-	"os"
-
+	gh "github.com/google/go-github/v93/github"
 	"github.com/mitchellh/mapstructure"
-	"github.com/shurcooL/githubv4"
+	"github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
-	"golang.org/x/oauth2"
 )
 
 const (
-	// Names of the variables passed to the GitHub GraphQL queries
-	varOwner      = "owner"
-	varRepository = "repository"
-	varID         = "id"
-	varBefore     = "before"
-
-	// githubComGraphQLEndpoint is the GraphQL API endpoint of github.com
-	githubComGraphQLEndpoint = "https://api.github.com/graphql"
-
 	// requestTimeout is the maximum duration of a GitHub API request
 	requestTimeout = 60 * time.Second
+
+	// fullMediaType asks the GitHub API to return release notes both as markdown and as HTML.
+	fullMediaType = "application/vnd.github.full+json"
 )
 
 /*
@@ -36,17 +28,12 @@ GitHub contains settings to interact with GitHub
 type Github struct {
 	// Spec contains inputs coming from updatecli configuration
 	Spec   Spec
-	client gitHubClient
+	client *gh.Client
 	filter release.Filter
-	// rateLimit tracks the GitHub API credits used by the queries of a run
+	// rateLimit tracks the GitHub API requests made during a run
 	rateLimit rateLimitUsage
-}
-
-/*
-gitHubClient must be implemented by any GitHub query client (v4 API)
-*/
-type gitHubClient interface {
-	Query(ctx context.Context, q interface{}, variables map[string]interface{}) error
+	// authorNames caches the display name of release authors, by login.
+	authorNames map[string]string
 }
 
 /*
@@ -85,57 +72,82 @@ func New(s interface{}) (*Github, error) {
 	}
 	newSpec.URL = strings.TrimSuffix(newSpec.URL, "/")
 
-	endpoint, err := graphqlEndpoint(newSpec.URL)
-	if err != nil {
-		return &Github{}, err
-	}
-
 	filter, err := release.NewFilter(newSpec.TypeFilter, newSpec.VersionFilter)
 	if err != nil {
 		return &Github{}, err
 	}
 
-	g := Github{
-		Spec:   newSpec,
-		filter: filter,
+	client, err := newClient(newSpec.URL, newSpec.Token)
+	if err != nil {
+		return &Github{}, err
 	}
 
-	g.client = githubv4.NewEnterpriseClient(endpoint, newHTTPClient(newSpec.Token))
-
-	return &g, nil
+	return &Github{
+		Spec:        newSpec,
+		client:      client,
+		filter:      filter,
+		authorNames: map[string]string{},
+	}, nil
 }
 
 /*
-newHTTPClient returns an HTTP client authenticating with token.
-Requests time out so a stalled connection doesn't block releasepost forever.
+newClient returns a GitHub REST API client for the GitHub instance at instanceURL.
+Without token, the client makes anonymous requests.
 */
-func newHTTPClient(token string) *http.Client {
-	httpClient := oauth2.NewClient(
-		context.Background(),
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}),
-	)
-	httpClient.Timeout = requestTimeout
+func newClient(instanceURL, token string) (*gh.Client, error) {
+	opts := []gh.ClientOptionsFunc{
+		gh.WithTimeout(requestTimeout),
+		gh.WithTransport(acceptTransport{base: http.DefaultTransport}),
+		gh.WithUserAgent(version.UserAgent()),
+	}
 
-	return httpClient
+	if token != "" {
+		opts = append(opts, gh.WithAuthToken(token))
+	}
+
+	enterprise, err := isEnterprise(instanceURL)
+	if err != nil {
+		return nil, err
+	}
+	if enterprise {
+		// The API of a GitHub Enterprise Server is served under /api/v3/.
+		opts = append(opts, gh.WithEnterpriseURLs(instanceURL+"/", instanceURL+"/"))
+	}
+
+	return gh.NewClient(opts...)
 }
 
 /*
-graphqlEndpoint returns the GraphQL API endpoint of the GitHub instance at instanceURL.
+isEnterprise reports whether instanceURL is a GitHub Enterprise Server
+rather than github.com.
 */
-func graphqlEndpoint(instanceURL string) (string, error) {
+func isEnterprise(instanceURL string) (bool, error) {
 	u, err := url.Parse(instanceURL)
 	if err != nil {
-		return "", fmt.Errorf("parsing GitHub url %q: %w", instanceURL, err)
+		return false, fmt.Errorf("parsing GitHub url %q: %w", instanceURL, err)
 	}
 
 	switch strings.ToLower(u.Hostname()) {
 	case "github.com", "api.github.com":
-		return githubComGraphQLEndpoint, nil
+		return false, nil
 	}
+	return true, nil
+}
 
-	// For GH enterprise the GraphQL API path is /api/graphql
-	// Cf https://docs.github.com/en/enterprise-cloud@latest/graphql/guides/managing-enterprise-accounts#3-setting-up-insomnia-to-use-the-github-graphql-api-with-enterprise-accounts
-	return url.JoinPath(instanceURL, "/api/graphql")
+/*
+acceptTransport requests the full media type for release endpoints,
+so release notes are returned both as markdown and as HTML.
+*/
+type acceptTransport struct {
+	base http.RoundTripper
+}
+
+func (t acceptTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.Contains(r.URL.Path, "/releases") {
+		r = r.Clone(r.Context())
+		r.Header.Set("Accept", fullMediaType)
+	}
+	return t.base.RoundTrip(r)
 }
 
 /*

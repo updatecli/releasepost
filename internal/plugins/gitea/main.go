@@ -6,6 +6,7 @@ import (
 
 	gitea "gitea.dev/sdk"
 	"github.com/mitchellh/mapstructure"
+	"github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
 	giteaclient "github.com/updatecli/updatecli/pkg/plugins/resources/gitea/client"
 )
@@ -58,6 +59,7 @@ func New(s any) (*Gitea, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating Gitea client: %w", err)
 	}
+	client.SetUserAgent(version.UserAgent())
 
 	return &Gitea{
 		Spec:   newSpec,

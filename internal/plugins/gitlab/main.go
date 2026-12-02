@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mitchellh/mapstructure"
+	"github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
 	glclient "github.com/updatecli/updatecli/pkg/plugins/resources/gitlab/client"
 	gitlab "gitlab.com/gitlab-org/api/client-go"
@@ -60,9 +61,13 @@ func New(s any) (*Gitlab, error) {
 		return nil, fmt.Errorf("creating GitLab client: %w", err)
 	}
 
+	glClient := (*gitlab.Client)(client)
+	// The shared Updatecli client identifies itself as Updatecli.
+	glClient.UserAgent = version.UserAgent()
+
 	return &Gitlab{
 		Spec:    newSpec,
-		client:  (*gitlab.Client)(client).Releases,
+		client:  glClient.Releases,
 		filter:  filter,
 		timeout: requestTimeout,
 	}, nil

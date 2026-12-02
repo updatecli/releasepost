@@ -1,18 +1,14 @@
 package github
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/shurcooL/githubv4"
-	"github.com/updatecli/releasepost/internal/plugins/release"
+	releasepostversion "github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
 )
 
@@ -23,131 +19,13 @@ var (
 		"RELEASEPOST_GITHUB_TOKEN", "RELEASEPOST_GITHUB_URL", "RELEASEPOST_GITHUB_REPOSITORY",
 		"RELEASEPOST_GITHUB_OWNER",
 	}
-
-	errQuery = errors.New("query failed")
 )
-
-// fakeClient implements gitHubClient by returning scripted responses for each query type.
-type fakeClient struct {
-	// releasePages is returned page by page to releasesQuery.
-	releasePages []repositoryRelease
-	releasesErr  error
-
-	// releases maps a release ID to the release returned to changelogQuery.
-	releases     map[string]queriedRelease
-	changelogErr error
-
-	// assetPages maps a release ID to the pages returned to releaseAssetsQuery.
-	assetPages map[string][]releaseAssetsConnection
-	assetsErr  error
-
-	// calls records a copy of the variables of every query, per query type.
-	calls map[string][]map[string]any
-}
-
-func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) error {
-	if f.calls == nil {
-		f.calls = map[string][]map[string]any{}
-	}
-
-	switch query := q.(type) {
-	case *releasesQuery:
-		n := len(f.calls["releases"])
-		f.calls["releases"] = append(f.calls["releases"], maps.Clone(variables))
-		if f.releasesErr != nil {
-			return f.releasesErr
-		}
-		if n >= len(f.releasePages) {
-			return fmt.Errorf("unexpected releases query #%d", n+1)
-		}
-		query.Repository.Releases = f.releasePages[n]
-
-	case *changelogQuery:
-		f.calls["changelog"] = append(f.calls["changelog"], maps.Clone(variables))
-		if f.changelogErr != nil {
-			return f.changelogErr
-		}
-		query.Node.Release = f.releases[idOf(variables)]
-
-	case *releaseAssetsQuery:
-		id := idOf(variables)
-		n := 0
-		for _, c := range f.calls["assets"] {
-			if idOf(c) == id {
-				n++
-			}
-		}
-		f.calls["assets"] = append(f.calls["assets"], maps.Clone(variables))
-		if f.assetsErr != nil {
-			return f.assetsErr
-		}
-		pages := f.assetPages[id]
-		if len(pages) == 0 {
-			query.Node.Release.ReleaseAssets = releaseAssetsConnection{}
-			return nil
-		}
-		if n >= len(pages) {
-			return fmt.Errorf("unexpected assets query #%d for %s", n+1, id)
-		}
-		query.Node.Release.ReleaseAssets = pages[n]
-
-	default:
-		return fmt.Errorf("unexpected query type %T", q)
-	}
-
-	return nil
-}
-
-// beforeCursors returns the "before" variable of every recorded call of a query type.
-func (f *fakeClient) beforeCursors(kind string) []string {
-	var cursors []string
-	for _, c := range f.calls[kind] {
-		switch b := c["before"].(type) {
-		case *githubv4.String:
-			if b == nil {
-				cursors = append(cursors, "")
-			} else {
-				cursors = append(cursors, string(*b))
-			}
-		default:
-			cursors = append(cursors, fmt.Sprintf("unexpected %T", b))
-		}
-	}
-	return cursors
-}
-
-// idOf returns the release ID variable of a query.
-// githubv4 declares a string variable with the GraphQL ID type.
-func idOf(variables map[string]any) string {
-	id, _ := variables["id"].(string)
-	return id
-}
 
 // clearEnv unsets every environment variable read by mergeFromEnv for the test duration.
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, e := range envVars {
 		t.Setenv(e, "")
-	}
-}
-
-// newTestGithub returns a Github using the fake client and a filter accepting every version.
-func newTestGithub(t *testing.T, client *fakeClient, releaseType ReleaseType, filter version.Filter) *Github {
-	t.Helper()
-
-	f, err := filter.Init()
-	if err != nil {
-		t.Fatalf("initializing version filter: %v", err)
-	}
-
-	return &Github{
-		Spec: Spec{
-			Owner:      "acme",
-			Repository: "app",
-			URL:        "https://github.com",
-		},
-		client: client,
-		filter: release.Filter{Type: releaseType, Version: f},
 	}
 }
 
@@ -176,9 +54,23 @@ func TestNew(t *testing.T) {
 			wantErr: "expected a map",
 		},
 		{
-			name:    "token is required",
-			spec:    map[string]any{"owner": "acme", "repository": "app"},
-			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+			name: "token is optional",
+			spec: map[string]any{"owner": "acme", "repository": "app"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "https://github.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "draft releases require a token",
+			spec: map[string]any{
+				"owner":      "acme",
+				"repository": "app",
+				"typefilter": map[string]any{"draft": true},
+			},
+			wantErr: "github token required to retrieve draft releases",
 		},
 		{
 			name: "invalid version filter",
@@ -309,53 +201,100 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestNewHTTPClient(t *testing.T) {
-	var gotAuthorization string
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		gotAuthorization = r.Header.Get("Authorization")
-	}))
-	defer server.Close()
-
-	client := newHTTPClient("secret")
-	if client.Timeout != requestTimeout {
-		t.Errorf("Timeout = %v, want %v", client.Timeout, requestTimeout)
-	}
-
-	resp, err := client.Get(server.URL)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	_ = resp.Body.Close()
-
-	if gotAuthorization != "Bearer secret" {
-		t.Errorf("Authorization = %q, want %q", gotAuthorization, "Bearer secret")
-	}
-}
-
-func TestGraphqlEndpoint(t *testing.T) {
+func TestNewClient(t *testing.T) {
 	tests := []struct {
-		name string
-		url  string
-		want string
+		name              string
+		token             string
+		path              string
+		wantAuthorization string
+		wantAccept        string
 	}{
-		{name: "github.com", url: "https://github.com", want: githubComGraphQLEndpoint},
-		{name: "github.com with a trailing slash", url: "https://github.com/", want: githubComGraphQLEndpoint},
-		{name: "github.com in upper case", url: "https://GitHub.com", want: githubComGraphQLEndpoint},
-		{name: "github.com api", url: "https://api.github.com", want: githubComGraphQLEndpoint},
-		{name: "enterprise", url: "https://ghe.example.com", want: "https://ghe.example.com/api/graphql"},
-		{name: "enterprise with a trailing slash", url: "https://ghe.example.com/", want: "https://ghe.example.com/api/graphql"},
-		{name: "enterprise ending with github.com", url: "https://notgithub.com", want: "https://notgithub.com/api/graphql"},
-		{name: "enterprise on http", url: "http://ghe.local:8080", want: "http://ghe.local:8080/api/graphql"},
+		{
+			name:              "releases are requested with a token and the full media type",
+			token:             "secret",
+			path:              "repos/acme/app/releases",
+			wantAuthorization: "Bearer secret",
+			wantAccept:        fullMediaType,
+		},
+		{
+			name:       "anonymous requests have no authorization",
+			path:       "repos/acme/app/releases",
+			wantAccept: fullMediaType,
+		},
+		{
+			name:              "other endpoints keep the default media type",
+			token:             "secret",
+			path:              "users/octocat",
+			wantAuthorization: "Bearer secret",
+			wantAccept:        "application/vnd.github.v3+json",
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := graphqlEndpoint(tc.url)
+			var gotPath, gotAuthorization, gotAccept, gotUserAgent string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				gotAuthorization = r.Header.Get("Authorization")
+				gotAccept = r.Header.Get("Accept")
+				gotUserAgent = r.Header.Get("User-Agent")
+				_, _ = w.Write([]byte("{}"))
+			}))
+			defer server.Close()
+
+			// The test server isn't github.com, so it is used as a GitHub Enterprise Server.
+			client, err := newClient(server.URL, tc.token)
 			if err != nil {
-				t.Fatalf("graphqlEndpoint(%q) unexpected error: %v", tc.url, err)
+				t.Fatalf("newClient() unexpected error: %v", err)
+			}
+
+			req, err := client.NewRequest(t.Context(), http.MethodGet, tc.path, nil)
+			if err != nil {
+				t.Fatalf("NewRequest() unexpected error: %v", err)
+			}
+			if _, err := client.Do(req, nil); err != nil {
+				t.Fatalf("Do() unexpected error: %v", err)
+			}
+
+			if want := "/api/v3/" + tc.path; gotPath != want {
+				t.Errorf("path = %q, want %q", gotPath, want)
+			}
+			if gotAuthorization != tc.wantAuthorization {
+				t.Errorf("Authorization = %q, want %q", gotAuthorization, tc.wantAuthorization)
+			}
+			if gotAccept != tc.wantAccept {
+				t.Errorf("Accept = %q, want %q", gotAccept, tc.wantAccept)
+			}
+			if want := releasepostversion.UserAgent(); gotUserAgent != want {
+				t.Errorf("User-Agent = %q, want %q", gotUserAgent, want)
+			}
+		})
+	}
+}
+
+func TestIsEnterprise(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{name: "github.com", url: "https://github.com"},
+		{name: "github.com with a trailing slash", url: "https://github.com/"},
+		{name: "github.com in upper case", url: "https://GitHub.com"},
+		{name: "github.com api", url: "https://api.github.com"},
+		{name: "enterprise", url: "https://ghe.example.com", want: true},
+		{name: "enterprise ending with github.com", url: "https://notgithub.com", want: true},
+		{name: "enterprise on http", url: "http://ghe.local:8080", want: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := isEnterprise(tc.url)
+			if err != nil {
+				t.Fatalf("isEnterprise(%q) unexpected error: %v", tc.url, err)
 			}
 			if got != tc.want {
-				t.Errorf("graphqlEndpoint(%q) = %q, want %q", tc.url, got, tc.want)
+				t.Errorf("isEnterprise(%q) = %v, want %v", tc.url, got, tc.want)
 			}
 		})
 	}
@@ -428,15 +367,23 @@ func TestSpecValidate(t *testing.T) {
 		{name: "missing owner", spec: Spec{Repository: "app", Token: "secret"}, wantErr: "github parameter(s) required: [owner]"},
 		{name: "missing repository", spec: Spec{Owner: "acme", Token: "secret"}, wantErr: "github parameter(s) required: [repository]"},
 		{name: "missing both", spec: Spec{Token: "secret"}, wantErr: "github parameter(s) required: [owner,repository]"},
+		{name: "token is optional", spec: Spec{Owner: "acme", Repository: "app"}},
 		{
-			name:    "missing token",
-			spec:    Spec{Owner: "acme", Repository: "app"},
-			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+			name: "draft releases without token",
+			spec: Spec{Owner: "acme", Repository: "app", TypeFilter: &ReleaseType{Draft: true}},
+			wantErr: "github token required to retrieve draft releases: " +
+				"set token or the GITHUB_TOKEN environment variable",
+		},
+		{
+			name: "draft releases with token",
+			spec: Spec{Owner: "acme", Repository: "app", Token: "secret", TypeFilter: &ReleaseType{Draft: true}},
 		},
 		{
 			name: "missing everything",
+			spec: Spec{TypeFilter: &ReleaseType{Draft: true}},
 			wantErr: "github parameter(s) required: [owner,repository]\n" +
-				"github token required: set token or the GITHUB_TOKEN environment variable",
+				"github token required to retrieve draft releases: " +
+				"set token or the GITHUB_TOKEN environment variable",
 		},
 	}
 

@@ -125,3 +125,26 @@ func TestShow(t *testing.T) {
 		})
 	}
 }
+
+func TestUserAgent(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+		want    string
+	}{
+		{name: "release", version: "0.7.0", want: "releasepost/0.7.0"},
+		{name: "development build", version: "", want: "releasepost/dev"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			v := Version
+			Version = tc.version
+			t.Cleanup(func() { Version = v })
+
+			if got := UserAgent(); got != tc.want {
+				t.Errorf("UserAgent() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

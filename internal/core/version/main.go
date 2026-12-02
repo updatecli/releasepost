@@ -8,6 +8,13 @@ import (
 	sv "github.com/Masterminds/semver/v3"
 )
 
+const (
+	// userAgentName identifies releasepost in the user agent of its HTTP requests.
+	userAgentName = "releasepost"
+	// devVersion is the version reported by a binary built without a version, like a development build.
+	devVersion = "dev"
+)
+
 var (
 	// Version contains application version
 	Version string
@@ -26,6 +33,16 @@ func Show() {
 	// would describe the host that cross compiled it.
 	fmt.Printf("Golang     :\t%s %s/%s\n", strings.TrimPrefix(runtime.Version(), "go"), runtime.GOOS, runtime.GOARCH)
 	fmt.Printf("Build Time :\t%s\n", BuildTime)
+}
+
+// UserAgent returns the user agent of the HTTP requests made by releasepost,
+// such as "releasepost/0.7.0", or "releasepost/dev" for a development build.
+func UserAgent() string {
+	v := Version
+	if v == "" {
+		v = devVersion
+	}
+	return userAgentName + "/" + v
 }
 
 // IsGreaterThan test if an updatecli manifest required version is greater or equal to the current updatecli binary version
