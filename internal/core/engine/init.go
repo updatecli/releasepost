@@ -8,6 +8,9 @@ import (
 
 /*
 Init initializes the releasepost engine.
+
+A changelog whose runner can't be created is kept with its error,
+so the other changelogs still run and Run reports the failure.
 */
 func (e *Engine) Init() error {
 
@@ -17,19 +20,23 @@ func (e *Engine) Init() error {
 		return fmt.Errorf("loading configuration: %v", err.Error())
 	}
 
-	// Init Changelog runners
-	for i := range e.config.Changelogs {
-		runner, err := runner.New(e.config.Changelogs[i])
-		if err != nil {
-			fmt.Printf("unable to create runner: %v\n", err.Error())
-			continue
-		}
-
-		e.runners = append(e.runners, runner)
-	}
-
 	if len(e.config.Changelogs) == 0 {
 		return fmt.Errorf("no changelog found in configuration file")
+	}
+
+	// Init Changelog runners
+	for i := range e.config.Changelogs {
+		j := job{config: &e.config.Changelogs[i], position: i + 1}
+
+		j.runner, j.err = runner.New(e.config.Changelogs[i])
+		if j.err != nil {
+			// Some plugins return an empty runner with their error.
+			j.runner = nil
+			j.err = fmt.Errorf("unable to create runner: %w", j.err)
+			fmt.Printf("changelog %s: %v\n", j.label(), j.err)
+		}
+
+		e.jobs = append(e.jobs, j)
 	}
 
 	return nil
