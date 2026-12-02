@@ -17,9 +17,9 @@ import (
 var (
 	// envVars lists every environment variable read by mergeFromEnv.
 	envVars = []string{
-		"GITHUB_TOKEN", "GITHUB_URL", "GITHUB_REPOSITORY", "GITHUB_OWNER", "GITHUB_ACTOR", "GITHUB_USERNAME",
+		"GITHUB_TOKEN", "GITHUB_URL", "GITHUB_REPOSITORY", "GITHUB_OWNER",
 		"RELEASEPOST_GITHUB_TOKEN", "RELEASEPOST_GITHUB_URL", "RELEASEPOST_GITHUB_REPOSITORY",
-		"RELEASEPOST_GITHUB_OWNER", "RELEASEPOST_GITHUB_ACTOR", "RELEASEPOST_GITHUB_USERNAME",
+		"RELEASEPOST_GITHUB_OWNER",
 	}
 
 	errQuery = errors.New("query failed")
@@ -317,12 +317,6 @@ func TestMergeFromEnv(t *testing.T) {
 			want: Spec{Owner: "acme", Repository: "app"},
 			knownBug: "the variable name gets a double underscore (GITHUB__REPOSITORY), " +
 				"Owner is read from GITHUB_OWNER and Repository gets the full owner/repo value",
-		},
-		{
-			name:     "actor sets the username",
-			env:      map[string]string{"GITHUB_ACTOR": "jdoe"},
-			want:     Spec{Username: "jdoe"},
-			knownBug: "the ACTOR check tests gs.URL instead of gs.Username and reads USERNAME",
 		},
 	}
 

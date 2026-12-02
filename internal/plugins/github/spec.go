@@ -24,10 +24,6 @@ type Spec struct {
 	// default:
 	// 	github.com
 	URL string `yaml:",omitempty"`
-	// "username" specifies the username used to authenticate with GitHub API.
-	// remark:
-	//   the token is usually enough to authenticate with GitHub API.
-	Username string `yaml:",omitempty"`
 	// VersionFilter provides parameters to specify version pattern and its type like regex, semver, or just latest.
 	VersionFilter version.Filter `yaml:",omitempty"`
 }

@@ -130,7 +130,4 @@ func (gs *Spec) mergeFromEnv(envPrefix string) {
 	if os.Getenv(fmt.Sprintf("%s%s", prefix, "URL")) != "" && gs.URL == "" {
 		gs.URL = os.Getenv(fmt.Sprintf("%s%s", prefix, "URL"))
 	}
-	if os.Getenv(fmt.Sprintf("%s%s", prefix, "ACTOR")) != "" && gs.URL == "" {
-		gs.Username = os.Getenv(fmt.Sprintf("%s%s", prefix, "USERNAME"))
-	}
 }
