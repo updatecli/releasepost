@@ -3,8 +3,10 @@ package github
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"os"
 
@@ -23,6 +25,9 @@ const (
 
 	// githubComGraphQLEndpoint is the GraphQL API endpoint of github.com
 	githubComGraphQLEndpoint = "https://api.github.com/graphql"
+
+	// requestTimeout is the maximum duration of a GitHub API request
+	requestTimeout = 60 * time.Second
 )
 
 /*
@@ -90,20 +95,28 @@ func New(s interface{}) (*Github, error) {
 		return &Github{}, err
 	}
 
-	// Initialize github client
-	src := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: newSpec.Token},
-	)
-	httpClient := oauth2.NewClient(context.Background(), src)
-
 	g := Github{
 		Spec:   newSpec,
 		filter: filter,
 	}
 
-	g.client = githubv4.NewEnterpriseClient(endpoint, httpClient)
+	g.client = githubv4.NewEnterpriseClient(endpoint, newHTTPClient(newSpec.Token))
 
 	return &g, nil
+}
+
+/*
+newHTTPClient returns an HTTP client authenticating with token.
+Requests time out so a stalled connection doesn't block releasepost forever.
+*/
+func newHTTPClient(token string) *http.Client {
+	httpClient := oauth2.NewClient(
+		context.Background(),
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}),
+	)
+	httpClient.Timeout = requestTimeout
+
+	return httpClient
 }
 
 /*

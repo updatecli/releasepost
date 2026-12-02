@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -302,6 +304,29 @@ func TestNew(t *testing.T) {
 				t.Errorf("client is nil")
 			}
 		})
+	}
+}
+
+func TestNewHTTPClient(t *testing.T) {
+	var gotAuthorization string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+	}))
+	defer server.Close()
+
+	client := newHTTPClient("secret")
+	if client.Timeout != requestTimeout {
+		t.Errorf("Timeout = %v, want %v", client.Timeout, requestTimeout)
+	}
+
+	resp, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	if gotAuthorization != "Bearer secret" {
+		t.Errorf("Authorization = %q, want %q", gotAuthorization, "Bearer secret")
 	}
 }
 
