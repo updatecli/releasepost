@@ -34,7 +34,6 @@ builds:
     ldflags:
       - -w -s
       - -X "github.com/updatecli/releasepost/internal/core/version.BuildTime={{.Date}}"
-      - -X "github.com/updatecli/releasepost/internal/core/version.GoVersion={{.Env.GOVERSION}}"
       - -X "github.com/updatecli/releasepost/internal/core/version.Version={{ .Version }}"
     goos:
       - linux
@@ -55,70 +54,42 @@ changelog:
 checksum:
   name_template: "checksums.txt"
 
-dockers:
-  - image_templates:
-      - "updatecli/releasepost:{{ .Tag }}-amd64"
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-amd64"
+# dockers_v2 builds and pushes one multi-platform image per registry with
+# docker buildx, replacing the per-arch "dockers" and the "docker_manifests".
+dockers_v2:
+  - id: releasepost
+    ids:
+      - releasepost
     dockerfile: Dockerfile
-    use: buildx
-    build_flag_templates:
+    images:
+      - "updatecli/releasepost"
+      - "ghcr.io/updatecli/releasepost"
+    tags:
+      - "{{ .Tag }}"
+      # Empty tags are ignored, so "latest" keeps pointing at the last
+      # non-prerelease.
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.name": "{{ .ProjectName }}"
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "org.opencontainers.image.source": "{{ .GitURL }}"
+    flags:
       - "--pull"
       - "--no-cache"
-      - "--label=org.opencontainers.image.created={{.Date}}"
-      - "--label=org.opencontainers.image.name={{.ProjectName}}"
-      - "--label=org.opencontainers.image.revision={{.FullCommit}}"
-      - "--label=org.opencontainers.image.version={{.Version}}"
-      - "--label=org.opencontainers.image.source={{.GitURL}}"
-      - "--platform=linux/amd64"
-    goos: linux
-    goarch: amd64
-    extra_files:
-      - Makefile
-  - image_templates:
-      - "updatecli/releasepost:{{ .Tag }}-arm64"
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-arm64"
-    dockerfile: Dockerfile
-    use: buildx
-    build_flag_templates:
-      - "--pull"
-      - "--no-cache"
-      - "--label=org.opencontainers.image.created={{.Date}}"
-      - "--label=org.opencontainers.image.name={{.ProjectName}}"
-      - "--label=org.opencontainers.image.revision={{.FullCommit}}"
-      - "--label=org.opencontainers.image.version={{.Version}}"
-      - "--label=org.opencontainers.image.source={{.GitURL}}"
-      - "--platform=linux/arm64"
-    goos: linux
-    goarch: arm64
-    extra_files:
-      - Makefile
 
+# Signs the images built by dockers_v2, keyless.
 docker_signs:
   - cmd: cosign
-    artifacts: manifests
     output: true
     args:
       - "sign"
       - "--yes"
       - "${artifact}@${digest}"
-
-docker_manifests:
-  - name_template: "updatecli/releasepost:{{ .Tag }}"
-    image_templates:
-      - "updatecli/releasepost:{{ .Tag }}-amd64"
-      - "updatecli/releasepost:{{ .Tag }}-arm64"
-  - name_template: "ghcr.io/updatecli/releasepost:{{ .Tag }}"
-    image_templates:
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-amd64"
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-arm64"
-  - name_template: "updatecli/releasepost:latest"
-    image_templates:
-      - "updatecli/releasepost:{{ .Tag }}-amd64"
-      - "updatecli/releasepost:{{ .Tag }}-arm64"
-  - name_template: "ghcr.io/updatecli/releasepost:latest"
-    image_templates:
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-amd64"
-      - "ghcr.io/updatecli/releasepost:{{ .Tag }}-arm64"
 
 env:
   - GO111MODULE=on
@@ -160,6 +131,11 @@ nfpms:
         file_info:
           mode: 0644
 
+release:
+  # "auto" marks the GitHub release as a prerelease when the tag carries a
+  # semver prerelease identifier, for instance v1.0.0-rc.1.
+  prerelease: auto
+
 snapshot:
   version_template: "{{ .Tag }}-next"
 
@@ -167,14 +143,13 @@ sboms:
   - artifacts: archive
 
 signs:
+  # cosign v3 writes the certificate and the signature in a single bundle.
   - cmd: cosign
-    certificate: "${artifact}.pem"
-    signature: "${artifact}.sig"
+    signature: "${artifact}.sigstore.json"
     output: true
     artifacts: checksum
     args:
       - sign-blob
+      - "--bundle=${signature}"
       - "--yes"
-      - "--output-certificate=${certificate}"
-      - "--output-signature=${signature}"
       - "${artifact}"
