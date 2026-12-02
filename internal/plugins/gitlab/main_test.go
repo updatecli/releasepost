@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
+	releasepostversion "github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
 	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
 	gitlab "gitlab.com/gitlab-org/api/client-go"
@@ -347,9 +348,10 @@ func TestRunWithServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var gotPaths, gotTokens []string
+			var gotPaths, gotTokens, gotUserAgents []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotPaths = append(gotPaths, r.URL.EscapedPath())
+				gotUserAgents = append(gotUserAgents, r.Header.Get("User-Agent"))
 				gotTokens = append(gotTokens, r.Header.Get("PRIVATE-TOKEN"))
 
 				if r.URL.Query().Get("include_html_description") != "true" {
@@ -406,6 +408,11 @@ func TestRunWithServer(t *testing.T) {
 			for _, token := range gotTokens {
 				if token != tc.wantToken {
 					t.Errorf("PRIVATE-TOKEN = %q, want %q", token, tc.wantToken)
+				}
+			}
+			for _, ua := range gotUserAgents {
+				if want := releasepostversion.UserAgent(); ua != want {
+					t.Errorf("User-Agent = %q, want %q", ua, want)
 				}
 			}
 		})

@@ -13,6 +13,7 @@ import (
 
 	gitea "gitea.dev/sdk"
 	"github.com/updatecli/releasepost/internal/core/changelog"
+	releasepostversion "github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
 	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
 )
@@ -350,8 +351,9 @@ func TestRunWithServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var gotAuths []string
+			var gotAuths, gotUserAgents []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotUserAgents = append(gotUserAgents, r.Header.Get("User-Agent"))
 				if r.URL.Path == "/api/v1/version" {
 					_, _ = w.Write([]byte(`{"version": "1.22.0"}`))
 					return
@@ -409,6 +411,11 @@ func TestRunWithServer(t *testing.T) {
 			for _, auth := range gotAuths {
 				if auth != tc.wantAuth {
 					t.Errorf("Authorization = %q, want %q", auth, tc.wantAuth)
+				}
+			}
+			for _, ua := range gotUserAgents {
+				if want := releasepostversion.UserAgent(); ua != want {
+					t.Errorf("User-Agent = %q, want %q", ua, want)
 				}
 			}
 		})

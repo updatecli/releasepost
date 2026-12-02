@@ -10,6 +10,7 @@ import (
 
 	gh "github.com/google/go-github/v93/github"
 	"github.com/mitchellh/mapstructure"
+	"github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/releasepost/internal/plugins/release"
 )
 
@@ -19,9 +20,6 @@ const (
 
 	// fullMediaType asks the GitHub API to return release notes both as markdown and as HTML.
 	fullMediaType = "application/vnd.github.full+json"
-
-	// userAgent identifies releasepost in GitHub API requests.
-	userAgent = "releasepost"
 )
 
 /*
@@ -100,7 +98,7 @@ func newClient(instanceURL, token string) (*gh.Client, error) {
 	opts := []gh.ClientOptionsFunc{
 		gh.WithTimeout(requestTimeout),
 		gh.WithTransport(acceptTransport{base: http.DefaultTransport}),
-		gh.WithUserAgent(userAgent),
+		gh.WithUserAgent(version.UserAgent()),
 	}
 
 	if token != "" {

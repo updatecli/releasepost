@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	releasepostversion "github.com/updatecli/releasepost/internal/core/version"
 	"github.com/updatecli/updatecli/pkg/plugins/utils/version"
 )
 
@@ -264,8 +265,8 @@ func TestNewClient(t *testing.T) {
 			if gotAccept != tc.wantAccept {
 				t.Errorf("Accept = %q, want %q", gotAccept, tc.wantAccept)
 			}
-			if gotUserAgent != userAgent {
-				t.Errorf("User-Agent = %q, want %q", gotUserAgent, userAgent)
+			if want := releasepostversion.UserAgent(); gotUserAgent != want {
+				t.Errorf("User-Agent = %q, want %q", gotUserAgent, want)
 			}
 		})
 	}
