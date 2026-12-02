@@ -34,7 +34,7 @@ release: ## release generate a release
 
 .PHONY: release.snapshot ## Create a new snapshot release without publishing assets
 release.snapshot: ## release.snapshot generate a snapshot release but do not published it (no tag, but all OS/arch combinations)
-	goreleaser release --snapshot --clean --skip=publish,sign
+	goreleaser release --snapshot --clean --skip=sign
 
 .PHONY: version
 version: ## Run the "version" updatecli's subcommand for smoke test
