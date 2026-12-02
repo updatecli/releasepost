@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,9 +19,9 @@ import (
 var (
 	// envVars lists every environment variable read by mergeFromEnv.
 	envVars = []string{
-		"GITHUB_TOKEN", "GITHUB_URL", "GITHUB_REPOSITORY", "GITHUB_OWNER", "GITHUB_ACTOR", "GITHUB_USERNAME",
+		"GITHUB_TOKEN", "GITHUB_URL", "GITHUB_REPOSITORY", "GITHUB_OWNER",
 		"RELEASEPOST_GITHUB_TOKEN", "RELEASEPOST_GITHUB_URL", "RELEASEPOST_GITHUB_REPOSITORY",
-		"RELEASEPOST_GITHUB_OWNER", "RELEASEPOST_GITHUB_ACTOR", "RELEASEPOST_GITHUB_USERNAME",
+		"RELEASEPOST_GITHUB_OWNER",
 	}
 
 	errQuery = errors.New("query failed")
@@ -31,11 +33,11 @@ type fakeClient struct {
 	releasePages []repositoryRelease
 	releasesErr  error
 
-	// releases maps a tag name to the release returned to changelogQuery.
+	// releases maps a release ID to the release returned to changelogQuery.
 	releases     map[string]queriedRelease
 	changelogErr error
 
-	// assetPages maps a tag name to the pages returned to releaseAssetsQuery.
+	// assetPages maps a release ID to the pages returned to releaseAssetsQuery.
 	assetPages map[string][]releaseAssetsConnection
 	assetsErr  error
 
@@ -65,13 +67,13 @@ func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) e
 		if f.changelogErr != nil {
 			return f.changelogErr
 		}
-		query.Repository.Release = f.releases[tagOf(variables)]
+		query.Node.Release = f.releases[idOf(variables)]
 
 	case *releaseAssetsQuery:
-		tag := tagOf(variables)
+		id := idOf(variables)
 		n := 0
 		for _, c := range f.calls["assets"] {
-			if tagOf(c) == tag {
+			if idOf(c) == id {
 				n++
 			}
 		}
@@ -79,15 +81,15 @@ func (f *fakeClient) Query(_ context.Context, q any, variables map[string]any) e
 		if f.assetsErr != nil {
 			return f.assetsErr
 		}
-		pages := f.assetPages[tag]
+		pages := f.assetPages[id]
 		if len(pages) == 0 {
-			query.Repository.Release.ReleaseAssets = releaseAssetsConnection{}
+			query.Node.Release.ReleaseAssets = releaseAssetsConnection{}
 			return nil
 		}
 		if n >= len(pages) {
-			return fmt.Errorf("unexpected assets query #%d for %s", n+1, tag)
+			return fmt.Errorf("unexpected assets query #%d for %s", n+1, id)
 		}
-		query.Repository.Release.ReleaseAssets = pages[n]
+		query.Node.Release.ReleaseAssets = pages[n]
 
 	default:
 		return fmt.Errorf("unexpected query type %T", q)
@@ -114,9 +116,11 @@ func (f *fakeClient) beforeCursors(kind string) []string {
 	return cursors
 }
 
-func tagOf(variables map[string]any) string {
-	tag, _ := variables["tagName"].(githubv4.String)
-	return string(tag)
+// idOf returns the release ID variable of a query.
+// githubv4 declares a string variable with the GraphQL ID type.
+func idOf(variables map[string]any) string {
+	id, _ := variables["id"].(string)
+	return id
 }
 
 // clearEnv unsets every environment variable read by mergeFromEnv for the test duration.
@@ -155,7 +159,6 @@ func TestNew(t *testing.T) {
 		wantErr         string
 		wantSpec        Spec
 		wantReleaseType ReleaseType
-		knownBug        string
 	}{
 		{
 			name:    "owner and repository are required",
@@ -173,20 +176,27 @@ func TestNew(t *testing.T) {
 			wantErr: "expected a map",
 		},
 		{
+			name:    "token is required",
+			spec:    map[string]any{"owner": "acme", "repository": "app"},
+			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+		},
+		{
 			name: "invalid version filter",
 			spec: map[string]any{
 				"owner":         "acme",
 				"repository":    "app",
+				"token":         "secret",
 				"versionfilter": map[string]any{"kind": "unknown"},
 			},
 			wantErr: "initializing version filter",
 		},
 		{
 			name: "defaults",
-			spec: map[string]any{"owner": "acme", "repository": "app"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret"},
 			wantSpec: Spec{
 				Owner:         "acme",
 				Repository:    "app",
+				Token:         "secret",
 				URL:           "https://github.com",
 				VersionFilter: version.Filter{},
 			},
@@ -194,20 +204,33 @@ func TestNew(t *testing.T) {
 		},
 		{
 			name: "enterprise url gets an https scheme",
-			spec: map[string]any{"owner": "acme", "repository": "app", "url": "github.example.com"},
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "github.example.com"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "https://github.example.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
 		},
 		{
-			name: "http url is kept",
-			spec: map[string]any{"owner": "acme", "repository": "app", "url": "http://ghe.local"},
+			name: "trailing slash is removed",
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "https://github.com/"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
+				URL:        "https://github.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
+			name: "http url is kept",
+			spec: map[string]any{"owner": "acme", "repository": "app", "token": "secret", "url": "http://ghe.local"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				Token:      "secret",
 				URL:        "http://ghe.local",
 			},
 			wantReleaseType: ReleaseType{Release: true},
@@ -217,11 +240,13 @@ func TestNew(t *testing.T) {
 			spec: map[string]any{
 				"owner":      "acme",
 				"repository": "app",
+				"token":      "secret",
 				"typefilter": map[string]any{"draft": true, "prerelease": true},
 			},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "secret",
 				URL:        "https://github.com",
 				TypeFilter: &ReleaseType{Draft: true, PreRelease: true},
 			},
@@ -242,22 +267,19 @@ func TestNew(t *testing.T) {
 		{
 			name: "owner and repository come from GITHUB_REPOSITORY",
 			spec: map[string]any{},
-			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app", "GITHUB_TOKEN": "gh-token"},
 			wantSpec: Spec{
 				Owner:      "acme",
 				Repository: "app",
+				Token:      "gh-token",
 				URL:        "https://github.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
-			knownBug:        "spec is validated before environment variables are merged",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.knownBug != "" {
-				t.Skip("known bug: " + tc.knownBug)
-			}
 			clearEnv(t)
 			for k, v := range tc.env {
 				t.Setenv(k, v)
@@ -287,13 +309,64 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestNewHTTPClient(t *testing.T) {
+	var gotAuthorization string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+	}))
+	defer server.Close()
+
+	client := newHTTPClient("secret")
+	if client.Timeout != requestTimeout {
+		t.Errorf("Timeout = %v, want %v", client.Timeout, requestTimeout)
+	}
+
+	resp, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	if gotAuthorization != "Bearer secret" {
+		t.Errorf("Authorization = %q, want %q", gotAuthorization, "Bearer secret")
+	}
+}
+
+func TestGraphqlEndpoint(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{name: "github.com", url: "https://github.com", want: githubComGraphQLEndpoint},
+		{name: "github.com with a trailing slash", url: "https://github.com/", want: githubComGraphQLEndpoint},
+		{name: "github.com in upper case", url: "https://GitHub.com", want: githubComGraphQLEndpoint},
+		{name: "github.com api", url: "https://api.github.com", want: githubComGraphQLEndpoint},
+		{name: "enterprise", url: "https://ghe.example.com", want: "https://ghe.example.com/api/graphql"},
+		{name: "enterprise with a trailing slash", url: "https://ghe.example.com/", want: "https://ghe.example.com/api/graphql"},
+		{name: "enterprise ending with github.com", url: "https://notgithub.com", want: "https://notgithub.com/api/graphql"},
+		{name: "enterprise on http", url: "http://ghe.local:8080", want: "http://ghe.local:8080/api/graphql"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := graphqlEndpoint(tc.url)
+			if err != nil {
+				t.Fatalf("graphqlEndpoint(%q) unexpected error: %v", tc.url, err)
+			}
+			if got != tc.want {
+				t.Errorf("graphqlEndpoint(%q) = %q, want %q", tc.url, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestMergeFromEnv(t *testing.T) {
 	tests := []struct {
-		name     string
-		spec     Spec
-		env      map[string]string
-		want     Spec
-		knownBug string
+		name string
+		spec Spec
+		env  map[string]string
+		want Spec
 	}{
 		{
 			name: "no environment variable",
@@ -315,22 +388,22 @@ func TestMergeFromEnv(t *testing.T) {
 			name: "repository is split into owner and repository",
 			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
 			want: Spec{Owner: "acme", Repository: "app"},
-			knownBug: "the variable name gets a double underscore (GITHUB__REPOSITORY), " +
-				"Owner is read from GITHUB_OWNER and Repository gets the full owner/repo value",
 		},
 		{
-			name:     "actor sets the username",
-			env:      map[string]string{"GITHUB_ACTOR": "jdoe"},
-			want:     Spec{Username: "jdoe"},
-			knownBug: "the ACTOR check tests gs.URL instead of gs.Username and reads USERNAME",
+			name: "explicit owner and repository are kept",
+			spec: Spec{Owner: "explicit", Repository: "repo"},
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			want: Spec{Owner: "explicit", Repository: "repo"},
+		},
+		{
+			name: "repository without owner is ignored",
+			env:  map[string]string{"GITHUB_REPOSITORY": "app"},
+			want: Spec{},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.knownBug != "" {
-				t.Skip("known bug: " + tc.knownBug)
-			}
 			clearEnv(t)
 			for k, v := range tc.env {
 				t.Setenv(k, v)
@@ -351,10 +424,20 @@ func TestSpecValidate(t *testing.T) {
 		spec    Spec
 		wantErr string
 	}{
-		{name: "valid", spec: Spec{Owner: "acme", Repository: "app"}},
-		{name: "missing owner", spec: Spec{Repository: "app"}, wantErr: "github parameter(s) required: [owner]"},
-		{name: "missing repository", spec: Spec{Owner: "acme"}, wantErr: "github parameter(s) required: [repository]"},
-		{name: "missing both", spec: Spec{}, wantErr: "github parameter(s) required: [owner,repository]"},
+		{name: "valid", spec: Spec{Owner: "acme", Repository: "app", Token: "secret"}},
+		{name: "missing owner", spec: Spec{Repository: "app", Token: "secret"}, wantErr: "github parameter(s) required: [owner]"},
+		{name: "missing repository", spec: Spec{Owner: "acme", Token: "secret"}, wantErr: "github parameter(s) required: [repository]"},
+		{name: "missing both", spec: Spec{Token: "secret"}, wantErr: "github parameter(s) required: [owner,repository]"},
+		{
+			name:    "missing token",
+			spec:    Spec{Owner: "acme", Repository: "app"},
+			wantErr: "github token required: set token or the GITHUB_TOKEN environment variable",
+		},
+		{
+			name: "missing everything",
+			wantErr: "github parameter(s) required: [owner,repository]\n" +
+				"github token required: set token or the GITHUB_TOKEN environment variable",
+		},
 	}
 
 	for _, tc := range tests {
@@ -366,8 +449,8 @@ func TestSpecValidate(t *testing.T) {
 				}
 				return
 			}
-			if len(errs) != 1 || errs[0].Error() != tc.wantErr {
-				t.Errorf("validate() = %v, want [%s]", errs, tc.wantErr)
+			if got := errors.Join(errs...); got == nil || got.Error() != tc.wantErr {
+				t.Errorf("validate() = %v, want %q", got, tc.wantErr)
 			}
 		})
 	}

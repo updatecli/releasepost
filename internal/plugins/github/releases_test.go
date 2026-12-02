@@ -2,7 +2,9 @@ package github
 
 import (
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,11 +19,11 @@ var (
 	// mixedReleases is a single page, ordered from oldest to newest as GitHub returns it.
 	mixedReleases = []repositoryRelease{{
 		Edges: []releaseEdge{
-			{Node: releaseNode{TagName: "v1.0.0"}},
-			{Node: releaseNode{TagName: "v1.1.0-rc.1", IsPrerelease: true}},
-			{Node: releaseNode{TagName: "v1.1.0", IsLatest: true}},
-			{Node: releaseNode{TagName: "v1.2.0-draft", IsDraft: true}},
-			{Node: releaseNode{TagName: "nightly"}},
+			{Node: releaseNode{ID: "id-v1.0.0", TagName: "v1.0.0"}},
+			{Node: releaseNode{ID: "id-v1.1.0-rc.1", TagName: "v1.1.0-rc.1", IsPrerelease: true}},
+			{Node: releaseNode{ID: "id-v1.1.0", TagName: "v1.1.0", IsLatest: true}},
+			{Node: releaseNode{ID: "id-v1.2.0-draft", TagName: "v1.2.0-draft", IsDraft: true}},
+			{Node: releaseNode{ID: "id-nightly", TagName: "nightly"}},
 		},
 	}}
 )
@@ -73,6 +75,39 @@ func TestSearchReleases(t *testing.T) {
 			wantBefore:  []string{""},
 		},
 		{
+			name: "older pages aren't retrieved once the latest release is found",
+			pages: []repositoryRelease{
+				{
+					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-1"},
+					Edges: []releaseEdge{
+						{Node: releaseNode{ID: "id-v3", TagName: "v3", IsLatest: true}},
+						{Node: releaseNode{ID: "id-v4-rc.1", TagName: "v4-rc.1", IsPrerelease: true}},
+					},
+				},
+				{
+					Edges: []releaseEdge{{Node: releaseNode{ID: "id-v2", TagName: "v2"}}},
+				},
+			},
+			releaseType: ReleaseType{Latest: true},
+			want:        []string{"v3"},
+			wantBefore:  []string{""},
+		},
+		{
+			name: "pages are followed until the latest release is found",
+			pages: []repositoryRelease{
+				{
+					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-1"},
+					Edges:    []releaseEdge{{Node: releaseNode{ID: "id-v4-rc.1", TagName: "v4-rc.1", IsPrerelease: true}}},
+				},
+				{
+					Edges: []releaseEdge{{Node: releaseNode{ID: "id-v3", TagName: "v3", IsLatest: true}}},
+				},
+			},
+			releaseType: ReleaseType{Latest: true},
+			want:        []string{"v3"},
+			wantBefore:  []string{"", "cursor-1"},
+		},
+		{
 			name:        "version filter excludes non matching tags",
 			pages:       mixedReleases,
 			releaseType: ReleaseType{Release: true},
@@ -86,16 +121,16 @@ func TestSearchReleases(t *testing.T) {
 				{
 					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-1"},
 					Edges: []releaseEdge{
-						{Node: releaseNode{TagName: "v3"}},
-						{Node: releaseNode{TagName: "v4"}},
+						{Node: releaseNode{ID: "id-v3", TagName: "v3"}},
+						{Node: releaseNode{ID: "id-v4", TagName: "v4"}},
 					},
 				},
 				{
 					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-2"},
-					Edges:    []releaseEdge{{Node: releaseNode{TagName: "v2"}}},
+					Edges:    []releaseEdge{{Node: releaseNode{ID: "id-v2", TagName: "v2"}}},
 				},
 				{
-					Edges: []releaseEdge{{Node: releaseNode{TagName: "v1"}}},
+					Edges: []releaseEdge{{Node: releaseNode{ID: "id-v1", TagName: "v1"}}},
 				},
 			},
 			releaseType: ReleaseType{Release: true},
@@ -123,9 +158,13 @@ func TestSearchReleases(t *testing.T) {
 			client := &fakeClient{releasePages: tc.pages, releasesErr: tc.queryErr}
 			g := newTestGithub(t, client, tc.releaseType, tc.filter)
 
-			got, err := g.searchReleases()
+			releases, err := g.searchReleases()
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("searchReleases() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			var got []string
+			for _, r := range releases {
+				got = append(got, r.TagName)
 			}
 			if !tc.wantErr && !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("searchReleases() = %v, want %v", got, tc.want)
@@ -180,12 +219,12 @@ func TestGetReleaseAssets(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &fakeClient{
-				assetPages: map[string][]releaseAssetsConnection{"v1.0.0": tc.pages},
+				assetPages: map[string][]releaseAssetsConnection{"id-v1.0.0": tc.pages},
 				assetsErr:  tc.queryErr,
 			}
 			g := newTestGithub(t, client, ReleaseType{Release: true}, version.Filter{})
 
-			assets, err := g.getReleaseAssets("v1.0.0")
+			assets, err := g.getReleaseAssets(releaseNode{ID: "id-v1.0.0", TagName: "v1.0.0"})
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("getReleaseAssets() error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -212,7 +251,7 @@ func TestChangelog(t *testing.T) {
 		DescriptionHTML: "<p>description</p>",
 		PublishedAt:     publishedAt,
 		Name:            "Release 1.0.0",
-		Tag:             tagRef{Name: "v1.0.0"},
+		TagName:         "v1.0.0",
 		Url:             "https://github.com/acme/app/releases/tag/v1.0.0",
 		UpdatedAt:       updatedAt,
 	}
@@ -237,7 +276,7 @@ func TestChangelog(t *testing.T) {
 	}{
 		{
 			name:     "release with assets",
-			releases: map[string]queriedRelease{"v1.0.0": release},
+			releases: map[string]queriedRelease{"id-v1.0.0": release},
 			assets:   []releaseAssetsConnection{{Edges: []releaseAssetEdge{{Node: assetNode}}}},
 			want: &changelog.Spec{
 				Author: "Jane Doe (jdoe)",
@@ -260,7 +299,7 @@ func TestChangelog(t *testing.T) {
 		},
 		{
 			name:     "release without asset",
-			releases: map[string]queriedRelease{"v1.0.0": release},
+			releases: map[string]queriedRelease{"id-v1.0.0": release},
 			want: &changelog.Spec{
 				Author:          "Jane Doe (jdoe)",
 				Assets:          []changelog.AssetSpec{},
@@ -285,9 +324,9 @@ func TestChangelog(t *testing.T) {
 		},
 		{
 			name:      "assets query error",
-			releases:  map[string]queriedRelease{"v1.0.0": release},
+			releases:  map[string]queriedRelease{"id-v1.0.0": release},
 			assetsErr: errQuery,
-			wantErr:   `unable to retrieve assets for v1.0.0 on "https://github.com/acme/app"`,
+			wantErr:   `unable to retrieve assets for v1.0.0 on "https://github.com/acme/app": ` + errQuery.Error(),
 		},
 	}
 
@@ -296,12 +335,12 @@ func TestChangelog(t *testing.T) {
 			client := &fakeClient{
 				releases:     tc.releases,
 				changelogErr: tc.changelogErr,
-				assetPages:   map[string][]releaseAssetsConnection{"v1.0.0": tc.assets},
+				assetPages:   map[string][]releaseAssetsConnection{"id-v1.0.0": tc.assets},
 				assetsErr:    tc.assetsErr,
 			}
 			g := newTestGithub(t, client, ReleaseType{Release: true}, version.Filter{})
 
-			got, err := g.changelog("v1.0.0")
+			got, err := g.changelog(releaseNode{ID: "id-v1.0.0", TagName: "v1.0.0"})
 			if tc.wantErr != "" {
 				if err == nil || err.Error() != tc.wantErr {
 					t.Fatalf("changelog() error = %v, want %q", err, tc.wantErr)
@@ -321,9 +360,9 @@ func TestChangelog(t *testing.T) {
 func TestRun(t *testing.T) {
 	release := func(tag string) queriedRelease {
 		return queriedRelease{
-			Name: "Release " + tag,
-			Tag:  tagRef{Name: tag},
-			Url:  "https://github.com/acme/app/releases/tag/" + tag,
+			Name:    "Release " + tag,
+			TagName: tag,
+			Url:     "https://github.com/acme/app/releases/tag/" + tag,
 		}
 	}
 
@@ -338,13 +377,13 @@ func TestRun(t *testing.T) {
 		{
 			name:     "every release has a changelog",
 			pages:    mixedReleases,
-			releases: map[string]queriedRelease{"nightly": release("nightly"), "v1.1.0": release("v1.1.0"), "v1.0.0": release("v1.0.0")},
+			releases: map[string]queriedRelease{"id-nightly": release("nightly"), "id-v1.1.0": release("v1.1.0"), "id-v1.0.0": release("v1.0.0")},
 			wantTags: []string{"nightly", "v1.1.0", "v1.0.0"},
 		},
 		{
 			name:     "release without changelog is skipped",
 			pages:    mixedReleases,
-			releases: map[string]queriedRelease{"v1.1.0": release("v1.1.0")},
+			releases: map[string]queriedRelease{"id-v1.1.0": release("v1.1.0")},
 			wantTags: []string{"v1.1.0"},
 		},
 		{
@@ -379,6 +418,44 @@ func TestRun(t *testing.T) {
 			}
 			if !reflect.DeepEqual(gotTags, tc.wantTags) {
 				t.Errorf("Run() tags = %v, want %v", gotTags, tc.wantTags)
+			}
+		})
+	}
+}
+
+// GitHub rejects a query declaring a variable it doesn't use,
+// so the queries retrieving a release by ID must only send the variables they use.
+func TestReleaseQueryVariables(t *testing.T) {
+	client := &fakeClient{
+		releases: map[string]queriedRelease{"id-v1.0.0": {TagName: "v1.0.0", Url: "https://github.com/acme/app/releases/tag/v1.0.0"}},
+	}
+	g := newTestGithub(t, client, ReleaseType{Release: true}, version.Filter{})
+
+	if _, err := g.changelog(releaseNode{ID: "id-v1.0.0", TagName: "v1.0.0"}); err != nil {
+		t.Fatalf("changelog() unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{name: "release", query: "changelog", want: []string{"id"}},
+		{name: "release assets", query: "assets", want: []string{"before", "id"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := client.calls[tc.query]
+			if len(calls) != 1 {
+				t.Fatalf("got %d %s queries, want 1", len(calls), tc.query)
+			}
+			got := slices.Sorted(maps.Keys(calls[0]))
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("variables = %v, want %v", got, tc.want)
+			}
+			if id := idOf(calls[0]); id != "id-v1.0.0" {
+				t.Errorf("id = %q, want %q", id, "id-v1.0.0")
 			}
 		})
 	}

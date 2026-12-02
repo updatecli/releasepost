@@ -3,8 +3,10 @@ package github
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"os"
 
@@ -18,8 +20,14 @@ const (
 	// Names of the variables passed to the GitHub GraphQL queries
 	varOwner      = "owner"
 	varRepository = "repository"
-	varTagName    = "tagName"
+	varID         = "id"
 	varBefore     = "before"
+
+	// githubComGraphQLEndpoint is the GraphQL API endpoint of github.com
+	githubComGraphQLEndpoint = "https://api.github.com/graphql"
+
+	// requestTimeout is the maximum duration of a GitHub API request
+	requestTimeout = 60 * time.Second
 )
 
 /*
@@ -53,6 +61,11 @@ func New(s interface{}) (*Github, error) {
 		return nil, err
 	}
 
+	// Environment variables only fill the settings missing from the configuration,
+	// so they are merged before checking that the required settings are set.
+	newSpec.mergeFromEnv("RELEASEPOST_GITHUB")
+	newSpec.mergeFromEnv("GITHUB")
+
 	errs := newSpec.validate()
 
 	if len(errs) > 0 {
@@ -63,9 +76,6 @@ func New(s interface{}) (*Github, error) {
 		return &Github{}, fmt.Errorf("%s", strings.Join(strErrs, "\n"))
 	}
 
-	newSpec.mergeFromEnv("RELEASEPOST_GITHUB")
-	newSpec.mergeFromEnv("GITHUB")
-
 	if newSpec.URL == "" {
 		newSpec.URL = "github.com"
 	}
@@ -73,36 +83,59 @@ func New(s interface{}) (*Github, error) {
 	if !strings.HasPrefix(newSpec.URL, "https://") && !strings.HasPrefix(newSpec.URL, "http://") {
 		newSpec.URL = "https://" + newSpec.URL
 	}
+	newSpec.URL = strings.TrimSuffix(newSpec.URL, "/")
+
+	endpoint, err := graphqlEndpoint(newSpec.URL)
+	if err != nil {
+		return &Github{}, err
+	}
 
 	filter, err := release.NewFilter(newSpec.TypeFilter, newSpec.VersionFilter)
 	if err != nil {
 		return &Github{}, err
 	}
 
-	// Initialize github client
-	src := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: newSpec.Token},
-	)
-	httpClient := oauth2.NewClient(context.Background(), src)
-
 	g := Github{
 		Spec:   newSpec,
 		filter: filter,
 	}
 
-	if strings.HasSuffix(newSpec.URL, "github.com") {
-		g.client = githubv4.NewClient(httpClient)
-	} else {
-		// For GH enterprise the GraphQL API path is /api/graphql
-		// Cf https://docs.github.com/en/enterprise-cloud@latest/graphql/guides/managing-enterprise-accounts#3-setting-up-insomnia-to-use-the-github-graphql-api-with-enterprise-accounts
-		graphqlURL, err := url.JoinPath(newSpec.URL, "/api/graphql")
-		if err != nil {
-			return nil, err
-		}
-		g.client = githubv4.NewEnterpriseClient(graphqlURL, httpClient)
-	}
+	g.client = githubv4.NewEnterpriseClient(endpoint, newHTTPClient(newSpec.Token))
 
 	return &g, nil
+}
+
+/*
+newHTTPClient returns an HTTP client authenticating with token.
+Requests time out so a stalled connection doesn't block releasepost forever.
+*/
+func newHTTPClient(token string) *http.Client {
+	httpClient := oauth2.NewClient(
+		context.Background(),
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}),
+	)
+	httpClient.Timeout = requestTimeout
+
+	return httpClient
+}
+
+/*
+graphqlEndpoint returns the GraphQL API endpoint of the GitHub instance at instanceURL.
+*/
+func graphqlEndpoint(instanceURL string) (string, error) {
+	u, err := url.Parse(instanceURL)
+	if err != nil {
+		return "", fmt.Errorf("parsing GitHub url %q: %w", instanceURL, err)
+	}
+
+	switch strings.ToLower(u.Hostname()) {
+	case "github.com", "api.github.com":
+		return githubComGraphQLEndpoint, nil
+	}
+
+	// For GH enterprise the GraphQL API path is /api/graphql
+	// Cf https://docs.github.com/en/enterprise-cloud@latest/graphql/guides/managing-enterprise-accounts#3-setting-up-insomnia-to-use-the-github-graphql-api-with-enterprise-accounts
+	return url.JoinPath(instanceURL, "/api/graphql")
 }
 
 /*
@@ -111,16 +144,13 @@ mergeFromEnv updates the target receiver with the "non zero-ed" environment vari
 func (gs *Spec) mergeFromEnv(envPrefix string) {
 	prefix := fmt.Sprintf("%s_", envPrefix)
 
-	github_repository := os.Getenv(fmt.Sprintf("%s_%s", prefix, "REPOSITORY"))
-
-	if github_repository != "" && strings.Contains(github_repository, "/") {
-		repositoryArray := strings.Split(github_repository, "/")
-
-		if repositoryArray[0] != "" && gs.Owner == "" {
-			gs.Owner = os.Getenv(fmt.Sprintf("%s%s", prefix, "OWNER"))
+	// REPOSITORY uses the "owner/repository" format, like GITHUB_REPOSITORY in GitHub Actions.
+	if owner, repository, ok := strings.Cut(os.Getenv(prefix+"REPOSITORY"), "/"); ok {
+		if owner != "" && gs.Owner == "" {
+			gs.Owner = owner
 		}
-		if repositoryArray[1] != "" && gs.Repository == "" {
-			gs.Repository = os.Getenv(fmt.Sprintf("%s%s", prefix, "REPOSITORY"))
+		if repository != "" && gs.Repository == "" {
+			gs.Repository = repository
 		}
 	}
 
@@ -129,8 +159,5 @@ func (gs *Spec) mergeFromEnv(envPrefix string) {
 	}
 	if os.Getenv(fmt.Sprintf("%s%s", prefix, "URL")) != "" && gs.URL == "" {
 		gs.URL = os.Getenv(fmt.Sprintf("%s%s", prefix, "URL"))
-	}
-	if os.Getenv(fmt.Sprintf("%s%s", prefix, "ACTOR")) != "" && gs.URL == "" {
-		gs.Username = os.Getenv(fmt.Sprintf("%s%s", prefix, "USERNAME"))
 	}
 }

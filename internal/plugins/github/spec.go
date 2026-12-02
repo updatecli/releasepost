@@ -1,6 +1,7 @@
 package github
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -24,10 +25,6 @@ type Spec struct {
 	// default:
 	// 	github.com
 	URL string `yaml:",omitempty"`
-	// "username" specifies the username used to authenticate with GitHub API.
-	// remark:
-	//   the token is usually enough to authenticate with GitHub API.
-	Username string `yaml:",omitempty"`
 	// VersionFilter provides parameters to specify version pattern and its type like regex, semver, or just latest.
 	VersionFilter version.Filter `yaml:",omitempty"`
 }
@@ -48,6 +45,11 @@ func (s *Spec) validate() (errs []error) {
 
 	if len(required) > 0 {
 		errs = append(errs, fmt.Errorf("github parameter(s) required: [%v]", strings.Join(required, ",")))
+	}
+
+	// The GitHub GraphQL API rejects anonymous queries.
+	if len(s.Token) == 0 {
+		errs = append(errs, errors.New("github token required: set token or the GITHUB_TOKEN environment variable"))
 	}
 
 	return errs

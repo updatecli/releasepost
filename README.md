@@ -118,8 +118,6 @@ changelogs:
         latest: true
       # Define the GitHub url
       url: https://github.com
-      # Define the username used to authenticate
-      username: john
       # Define the token used to authenticate
       token: xxx
 ```
@@ -129,7 +127,6 @@ The following environment variables will be used as a fallback
 * `GITHUB_REPOSITORY` used to set owner and repository
 * `GITHUB_TOKEN` used to set the token
 * `GITHUB_URL` used to set the GitHub url
-* `GITHUB_ACTOR` used to set the GitHub username
 
 ### GitLab
 
