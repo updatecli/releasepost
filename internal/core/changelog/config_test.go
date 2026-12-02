@@ -462,6 +462,17 @@ func TestSaveIndexToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "changelog layout keeps the indentation of a description",
+			formats: []ConfigFormat{{
+				Extension: "markdown",
+				Layout:    LayoutChangelog,
+			}},
+			changelogs: []Spec{{Tag: "v1.0.0", Description: "\r\n\n    go install example.com/app\n\nNotes\r\n\n"}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md": {"## v1.0.0\n\n    go install example.com/app\n\nNotes\n"},
+			},
+		},
+		{
 			name: "brackets in release names are escaped in links",
 			formats: []ConfigFormat{
 				{Extension: "markdown", Layout: LayoutChangelog},
