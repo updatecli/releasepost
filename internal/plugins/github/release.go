@@ -79,7 +79,6 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 
 	err := g.client.Query(context.Background(), &query, variables)
 	if err != nil {
-		fmt.Printf("\t%s\n", err)
 		return nil, err
 	}
 

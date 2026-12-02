@@ -62,7 +62,6 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 	for {
 		err := g.client.Query(context.Background(), &query, variables)
 		if err != nil {
-			fmt.Printf("\t%s\n", err)
 			return nil, err
 		}
 

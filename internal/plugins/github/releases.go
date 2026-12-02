@@ -89,7 +89,6 @@ func (g *Github) searchReleases() (releases []string, err error) {
 	for {
 		err := g.client.Query(context.Background(), &query, variables)
 		if err != nil {
-			fmt.Printf("\t%s\n", err)
 			return releases, err
 		}
 
