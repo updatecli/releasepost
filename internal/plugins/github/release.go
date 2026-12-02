@@ -111,7 +111,7 @@ func (g *Github) changelog(versionName string) (*changelog.Spec, error) {
 	}
 
 	return &changelog.Spec{
-		Author:          query.Repository.Release.Author.Name + " (" + query.Repository.Release.Author.Login + ")",
+		Author:          author(query.Repository.Release.Author.Name, query.Repository.Release.Author.Login),
 		Assets:          releaseAssets,
 		Description:     query.Repository.Release.Description,
 		DescriptionHTML: query.Repository.Release.DescriptionHTML,
