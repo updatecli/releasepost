@@ -53,6 +53,11 @@ func New(s interface{}) (*Github, error) {
 		return nil, err
 	}
 
+	// Environment variables only fill the settings missing from the configuration,
+	// so they are merged before checking that the required settings are set.
+	newSpec.mergeFromEnv("RELEASEPOST_GITHUB")
+	newSpec.mergeFromEnv("GITHUB")
+
 	errs := newSpec.validate()
 
 	if len(errs) > 0 {
@@ -62,9 +67,6 @@ func New(s interface{}) (*Github, error) {
 		}
 		return &Github{}, fmt.Errorf("%s", strings.Join(strErrs, "\n"))
 	}
-
-	newSpec.mergeFromEnv("RELEASEPOST_GITHUB")
-	newSpec.mergeFromEnv("GITHUB")
 
 	if newSpec.URL == "" {
 		newSpec.URL = "github.com"
@@ -111,16 +113,13 @@ mergeFromEnv updates the target receiver with the "non zero-ed" environment vari
 func (gs *Spec) mergeFromEnv(envPrefix string) {
 	prefix := fmt.Sprintf("%s_", envPrefix)
 
-	github_repository := os.Getenv(fmt.Sprintf("%s_%s", prefix, "REPOSITORY"))
-
-	if github_repository != "" && strings.Contains(github_repository, "/") {
-		repositoryArray := strings.Split(github_repository, "/")
-
-		if repositoryArray[0] != "" && gs.Owner == "" {
-			gs.Owner = os.Getenv(fmt.Sprintf("%s%s", prefix, "OWNER"))
+	// REPOSITORY uses the "owner/repository" format, like GITHUB_REPOSITORY in GitHub Actions.
+	if owner, repository, ok := strings.Cut(os.Getenv(prefix+"REPOSITORY"), "/"); ok {
+		if owner != "" && gs.Owner == "" {
+			gs.Owner = owner
 		}
-		if repositoryArray[1] != "" && gs.Repository == "" {
-			gs.Repository = os.Getenv(fmt.Sprintf("%s%s", prefix, "REPOSITORY"))
+		if repository != "" && gs.Repository == "" {
+			gs.Repository = repository
 		}
 	}
 

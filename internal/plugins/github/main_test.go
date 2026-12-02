@@ -155,7 +155,6 @@ func TestNew(t *testing.T) {
 		wantErr         string
 		wantSpec        Spec
 		wantReleaseType ReleaseType
-		knownBug        string
 	}{
 		{
 			name:    "owner and repository are required",
@@ -249,15 +248,11 @@ func TestNew(t *testing.T) {
 				URL:        "https://github.com",
 			},
 			wantReleaseType: ReleaseType{Release: true},
-			knownBug:        "spec is validated before environment variables are merged",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.knownBug != "" {
-				t.Skip("known bug: " + tc.knownBug)
-			}
 			clearEnv(t)
 			for k, v := range tc.env {
 				t.Setenv(k, v)
@@ -289,11 +284,10 @@ func TestNew(t *testing.T) {
 
 func TestMergeFromEnv(t *testing.T) {
 	tests := []struct {
-		name     string
-		spec     Spec
-		env      map[string]string
-		want     Spec
-		knownBug string
+		name string
+		spec Spec
+		env  map[string]string
+		want Spec
 	}{
 		{
 			name: "no environment variable",
@@ -315,16 +309,22 @@ func TestMergeFromEnv(t *testing.T) {
 			name: "repository is split into owner and repository",
 			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
 			want: Spec{Owner: "acme", Repository: "app"},
-			knownBug: "the variable name gets a double underscore (GITHUB__REPOSITORY), " +
-				"Owner is read from GITHUB_OWNER and Repository gets the full owner/repo value",
+		},
+		{
+			name: "explicit owner and repository are kept",
+			spec: Spec{Owner: "explicit", Repository: "repo"},
+			env:  map[string]string{"GITHUB_REPOSITORY": "acme/app"},
+			want: Spec{Owner: "explicit", Repository: "repo"},
+		},
+		{
+			name: "repository without owner is ignored",
+			env:  map[string]string{"GITHUB_REPOSITORY": "app"},
+			want: Spec{},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.knownBug != "" {
-				t.Skip("known bug: " + tc.knownBug)
-			}
 			clearEnv(t)
 			for k, v := range tc.env {
 				t.Setenv(k, v)
