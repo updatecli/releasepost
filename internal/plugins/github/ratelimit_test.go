@@ -1,6 +1,12 @@
 package github
 
-import "testing"
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	gh "github.com/google/go-github/v93/github"
+)
 
 func TestRateLimitIsLow(t *testing.T) {
 	tests := []struct {
@@ -34,7 +40,7 @@ func TestRateLimitUsage(t *testing.T) {
 	}{
 		{
 			name:       "no query",
-			wantString: "GitHub API credits used 0, remaining 0 (reset at )",
+			wantString: "GitHub API requests used 0, remaining 0 (reset at )",
 		},
 		{
 			name: "costs add up and the last remaining credits are reported",
@@ -43,7 +49,7 @@ func TestRateLimitUsage(t *testing.T) {
 				{Cost: 2, Limit: 5000, Remaining: 4997, ResetAt: "10:00"},
 			},
 			wantCost:   3,
-			wantString: "GitHub API credits used 3, remaining 4997 (reset at 10:00)",
+			wantString: "GitHub API requests used 3, remaining 4997 (reset at 10:00)",
 		},
 		{
 			name: "running low is flagged",
@@ -54,7 +60,7 @@ func TestRateLimitUsage(t *testing.T) {
 			},
 			wantCost:   3,
 			wantWarned: true,
-			wantString: "GitHub API credits used 3, remaining 99 (reset at 10:00)",
+			wantString: "GitHub API requests used 3, remaining 99 (reset at 10:00)",
 		},
 	}
 
@@ -73,6 +79,50 @@ func TestRateLimitUsage(t *testing.T) {
 			}
 			if got := u.String(); got != tc.wantString {
 				t.Errorf("String() = %q, want %q", got, tc.wantString)
+			}
+		})
+	}
+}
+
+func TestRateLimitUsageAddResponse(t *testing.T) {
+	reset := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		resp     *gh.Response
+		wantCost int
+		wantLast RateLimit
+	}{
+		{
+			name: "no response",
+		},
+		{
+			name: "the rate limit of the response is recorded",
+			resp: &gh.Response{
+				Response: &http.Response{},
+				Rate:     gh.Rate{Limit: 60, Remaining: 59, Reset: gh.Timestamp{Time: reset}},
+			},
+			wantCost: 1,
+			wantLast: RateLimit{Cost: 1, Limit: 60, Remaining: 59, ResetAt: "2024-01-02T03:04:05Z"},
+		},
+		{
+			name:     "unknown reset time",
+			resp:     &gh.Response{Response: &http.Response{}, Rate: gh.Rate{Limit: 60, Remaining: 59}},
+			wantCost: 1,
+			wantLast: RateLimit{Cost: 1, Limit: 60, Remaining: 59},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			u := rateLimitUsage{}
+			u.addResponse(tc.resp)
+
+			if u.cost != tc.wantCost {
+				t.Errorf("cost = %d, want %d", u.cost, tc.wantCost)
+			}
+			if u.last != tc.wantLast {
+				t.Errorf("last = %+v, want %+v", u.last, tc.wantLast)
 			}
 		})
 	}

@@ -104,7 +104,7 @@ policies:
           - name: github-api
             only:
               - modules:
-                  "github.com/shurcooL/githubv4": ""
+                  "github.com/google/go-github/*": ""
                   "golang.org/x/oauth2": ""
 
   - name: Updatecli Golang module
