@@ -73,6 +73,39 @@ func TestSearchReleases(t *testing.T) {
 			wantBefore:  []string{""},
 		},
 		{
+			name: "older pages aren't retrieved once the latest release is found",
+			pages: []repositoryRelease{
+				{
+					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-1"},
+					Edges: []releaseEdge{
+						{Node: releaseNode{TagName: "v3", IsLatest: true}},
+						{Node: releaseNode{TagName: "v4-rc.1", IsPrerelease: true}},
+					},
+				},
+				{
+					Edges: []releaseEdge{{Node: releaseNode{TagName: "v2"}}},
+				},
+			},
+			releaseType: ReleaseType{Latest: true},
+			want:        []string{"v3"},
+			wantBefore:  []string{""},
+		},
+		{
+			name: "pages are followed until the latest release is found",
+			pages: []repositoryRelease{
+				{
+					PageInfo: PageInfo{HasPreviousPage: true, StartCursor: "cursor-1"},
+					Edges:    []releaseEdge{{Node: releaseNode{TagName: "v4-rc.1", IsPrerelease: true}}},
+				},
+				{
+					Edges: []releaseEdge{{Node: releaseNode{TagName: "v3", IsLatest: true}}},
+				},
+			},
+			releaseType: ReleaseType{Latest: true},
+			want:        []string{"v3"},
+			wantBefore:  []string{"", "cursor-1"},
+		},
+		{
 			name:        "version filter excludes non matching tags",
 			pages:       mixedReleases,
 			releaseType: ReleaseType{Release: true},

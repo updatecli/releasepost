@@ -86,6 +86,7 @@ func (g *Github) searchReleases() (releases []string, err error) {
 		},
 	}
 
+pages:
 	for {
 		err := g.client.Query(context.Background(), &query, variables)
 		if err != nil {
@@ -103,9 +104,9 @@ func (g *Github) searchReleases() (releases []string, err error) {
 
 			releases = append(releases, node.Node.TagName)
 
-			// Only one release is flagged as latest
+			// Only one release is flagged as latest, so older pages don't need to be retrieved.
 			if g.filter.Type.Latest {
-				break
+				break pages
 			}
 		}
 
