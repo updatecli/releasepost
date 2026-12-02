@@ -1,0 +1,52 @@
+{
+  "Latest": {
+    "Assets": [
+      {
+        "CreatedAt": "2024-01-02T03:04:05Z",
+        "ContentType": "application/gzip",
+        "DownloadURL": "https://github.com/acme/app/releases/download/v0.2.0/app.tar.gz",
+        "Name": "app.tar.gz",
+        "UpdatedAt": "2024-02-01T00:00:00Z",
+        "Size": 42
+      }
+    ],
+    "Author": "Jane Doe (jdoe)",
+    "Description": "Second release",
+    "URL": "https://github.com/acme/app/releases/tag/v0.2.0",
+    "PublishedAt": "2024-02-01 00:00:00 +0000 UTC",
+    "UpdatedAt": "2024-02-01 00:00:00 +0000 UTC",
+    "Tag": "v0.2.0",
+    "Name": "Release 0.2.0"
+  },
+  "Changelogs": [
+    {
+      "Assets": [
+        {
+          "CreatedAt": "2024-01-02T03:04:05Z",
+          "ContentType": "application/gzip",
+          "DownloadURL": "https://github.com/acme/app/releases/download/v0.2.0/app.tar.gz",
+          "Name": "app.tar.gz",
+          "UpdatedAt": "2024-02-01T00:00:00Z",
+          "Size": 42
+        }
+      ],
+      "Author": "Jane Doe (jdoe)",
+      "Description": "Second release",
+      "URL": "https://github.com/acme/app/releases/tag/v0.2.0",
+      "PublishedAt": "2024-02-01 00:00:00 +0000 UTC",
+      "UpdatedAt": "2024-02-01 00:00:00 +0000 UTC",
+      "Tag": "v0.2.0",
+      "Name": "Release 0.2.0"
+    },
+    {
+      "Author": "John Doe (johnd)",
+      "DescriptionHTML": "\u003cp\u003eFirst release\u003c/p\u003e",
+      "URL": "https://github.com/acme/app/releases/tag/v0.1.0",
+      "PublishedAt": "2024-01-01 00:00:00 +0000 UTC",
+      "UpdatedAt": "2024-01-01 00:00:00 +0000 UTC",
+      "Tag": "v0.1.0",
+      "Name": "Release 0.1.0"
+    }
+  ],
+  "FrontMatters": ""
+}

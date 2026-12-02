@@ -4,7 +4,8 @@
 
 Releasepost can generate json, markdown, and asciidoctor files.
 
-Releasepost creates one file per release note, plus one additional index file.
+By default, releasepost creates one file per release note, plus one additional index file.
+It can also collect every release note into a single file such as `CHANGELOG.md` (see [Single changelog file](#single-changelog-file)).
 
 ## Config
 
@@ -44,6 +45,52 @@ changelogs:
       owner: updatecli
       repository: udash
 ```
+
+### Formats
+
+Each entry of `formats` accepts the following parameters:
+
+- `extension` defines the file format: `markdown` (default), `asciidoc`, or `json`.
+- `layout` defines which files are generated:
+  - `release` (default): one file per release in `<dir>/changelogs/`, plus an index file.
+  - `changelog`: a single file in `<dir>` with every release, newest first. No per-release file is generated.
+- `indexfilename` defines the index file name without extension. Default `index`, or `CHANGELOG` with the `changelog` layout.
+- `filetemplate` and `indexfiletemplate` override the default [Go templates](https://pkg.go.dev/text/template). [Sprig](https://masterminds.github.io/sprig/) functions are available.
+- `frontmatters` and `indexfrontmatters` define front matters added to the generated files.
+
+### Single changelog file
+
+The `changelog` layout generates a single `CHANGELOG.md` from your published GitHub releases:
+
+```
+changelogs:
+  - kind: github
+    dir: .
+    formats:
+      - extension: markdown
+        layout: changelog
+    spec:
+      owner: updatecli
+      repository: releasepost
+```
+
+This generates `./CHANGELOG.md`:
+
+```
+# Changelog
+
+## [v0.2.0](https://github.com/updatecli/releasepost/releases/tag/v0.2.0) - 2024-02-01
+
+<release note>
+
+## [v0.1.0](https://github.com/updatecli/releasepost/releases/tag/v0.1.0) - 2024-01-01
+
+<release note>
+```
+
+With `extension: asciidoc` it generates `CHANGELOG.adoc`, and with `extension: json` a `CHANGELOG.json` that contains every release.
+
+`--clean` only removes untracked files from the `<dir>/changelogs` directory of each configured changelog, and never from a directory used as a `dir`, so you can use it with `dir: .`.
 
 ### GitHub
 
@@ -126,7 +173,8 @@ Here is a non-exhaustive list of possible contributions:
 
 **Can releasepost generate changelog?**
 
-No, there are already great tools for doing that.
+Releasepost can collect release notes that are already published, for example on GitHub, into a single `CHANGELOG.md` (see [Single changelog file](#single-changelog-file)).
+To write the release notes in the first place, use one of these tools:
 
 * [Release Drafter](https://github.com/release-drafter/release-drafter) can automatically generate the next changelogs based on pullrequest labels. If the generated changelog is wrong, you can still update labels on already merged pullrequest and then retrigger release drafter to update the the generated changelog.
 

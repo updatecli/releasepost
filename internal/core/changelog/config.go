@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 )
@@ -17,7 +18,9 @@ type ReleaseData struct {
 }
 
 var (
-	defaultChangelogDir = "changelogs"
+	// DefaultChangelogDir is the directory, relative to Dir, where one file per release is generated.
+	// releasepost owns this directory: the clean mode only removes files from it.
+	DefaultChangelogDir = "changelogs"
 	// defaultKind is the default kind of changelog to retrieve
 	defaultKind = "github"
 	// defaultDir is the default directory where changelog files will be repost
@@ -78,8 +81,7 @@ func (c *Config) Sanitize(configFile string) error {
 
 	for i := range c.Formats {
 		if err := c.Formats[i].Sanitize(); err != nil {
-			fmt.Printf("sanitizing format: %v", err)
-			continue
+			return fmt.Errorf("sanitizing format %d: %w", i, err)
 		}
 	}
 
@@ -91,9 +93,21 @@ func (c *Config) Sanitize(configFile string) error {
 // SaveToDisk saves one changelog per file per format to disk
 func (c Config) SaveToDisk(changelogs []Spec) error {
 
-	fmt.Println("Generating changelogs")
+	var formats []ConfigFormat
+	for _, format := range c.Formats {
+		if !format.isChangelogLayout() {
+			formats = append(formats, format)
+		}
+	}
 
-	err := initDir(filepath.Join(c.Dir, defaultChangelogDir))
+	// Formats using the changelog layout only generate the index file.
+	if len(formats) == 0 {
+		return nil
+	}
+
+	fmt.Printf("Generating changelogs in %s\n", filepath.Join(c.Dir, DefaultChangelogDir))
+
+	err := initDir(filepath.Join(c.Dir, DefaultChangelogDir))
 	if err != nil {
 		return err
 	}
@@ -103,50 +117,50 @@ func (c Config) SaveToDisk(changelogs []Spec) error {
 			Changelog: changelogs[i],
 		}
 
-		frontMatters, err := renderFrontMatters(data, c.Formats[0].FrontMatters)
+		frontMatters, err := renderFrontMatters(data, formats[0].FrontMatters)
 		if err != nil {
-			fmt.Printf("rendering front matters: %v", err)
+			fmt.Printf("rendering front matters: %v\n", err)
 			continue
 		}
 
 		data.FrontMatters = frontMatters
 
-		for _, format := range c.Formats {
+		for _, format := range formats {
 			switch format.Extension {
 			case nameAsciidoc:
 				filename := filepath.Join(
 					c.Dir,
-					defaultChangelogDir,
+					DefaultChangelogDir,
 					changelogs[i].Tag+".adoc",
 				)
 				if err = toAsciidocFile(data, filename, format.FileTemplate); err != nil {
-					fmt.Printf("creating asciidoc file %s: %v", filename, err)
+					fmt.Printf("creating asciidoc file %s: %v\n", filename, err)
 					continue
 				}
 
 			case nameJson:
 				filename := filepath.Join(
 					c.Dir,
-					defaultChangelogDir,
+					DefaultChangelogDir,
 					changelogs[i].Tag+".json",
 				)
 				if err = toJsonFile(data, filename); err != nil {
-					fmt.Printf("creating json file %s: %v", filename, err)
+					fmt.Printf("creating json file %s: %v\n", filename, err)
 					continue
 				}
 
 			case nameMarkdown:
 				filename := filepath.Join(
 					c.Dir,
-					defaultChangelogDir,
+					DefaultChangelogDir,
 					changelogs[i].Tag+".md",
 				)
 				if err = toMarkdownFile(data, filename, format.FileTemplate); err != nil {
-					fmt.Printf("creating markdown file %s: %v", filename, err)
+					fmt.Printf("creating markdown file %s: %v\n", filename, err)
 					continue
 				}
 			default:
-				fmt.Printf("unknown changelog format %q", format)
+				fmt.Printf("unknown changelog format %q\n", format.Extension)
 				continue
 			}
 		}
@@ -165,72 +179,71 @@ func (c Config) SaveIndexToDisk(changelogs []Spec) error {
 		return nil
 	}
 
-	fmt.Println("Generating index")
+	fmt.Printf("Generating index in %s\n", c.Dir)
 
-	err := initDir(filepath.Join(c.Dir, defaultChangelogDir))
-	if err != nil {
+	if err := initDir(c.Dir); err != nil {
 		return err
 	}
 
-	if err != nil {
-		return err
-	}
-
-	data := IndexData{
-		Changelogs: changelogs,
-	}
+	// Errors are collected so a failing format doesn't prevent the other ones from being generated.
+	var errs []error
 
 	for _, format := range c.Formats {
+		var err error
+
+		data := IndexData{
+			Changelogs: changelogs,
+		}
 
 		data.FrontMatters, err = renderFrontMatters(data, format.IndexFrontMatters)
 		if err != nil {
-			fmt.Printf("rendering front matters: %v", err)
+			errs = append(errs, fmt.Errorf("rendering %s index front matters: %w", format.Extension, err))
 			continue
 		}
 
 		switch format.Extension {
 		case nameAsciidoc:
-
-			indexFileName := format.IndexFileName + ".adoc"
-			if err := toIndexAsciidocFile(data, filepath.Join(c.Dir, indexFileName), format.IndexFileTemplate); err != nil {
-				fmt.Printf("creating index asciidoc file %s: %v\n", filepath.Join(c.Dir, indexFileName), err)
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".adoc")
+			indexTemplate := format.indexTemplate(indexAsciidocTemplate, changelogAsciidocTemplate)
+			if err := toIndexAsciidocFile(data, indexFileName, indexTemplate); err != nil {
+				errs = append(errs, fmt.Errorf("creating index asciidoc file %s: %w", indexFileName, err))
 			}
 
 		case nameJson:
-			indexFileName := format.IndexFileName + ".json"
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".json")
 
 			/*
-				The purpose of shortChangelogs is to generate a json file
-				that only contains the bare minimum.
+				With the release layout, the index only contains the bare minimum
+				as each release has its own json file.
+				With the changelog layout, the index is the only file so it contains everything.
 			*/
-
-			shortChangelogs := make([]Spec, len(changelogs))
-			for j := range changelogs {
-				shortChangelogs[j].Author = changelogs[j].Author
-				shortChangelogs[j].Tag = changelogs[j].Tag
-				shortChangelogs[j].PublishedAt = changelogs[j].PublishedAt
+			if !format.isChangelogLayout() {
+				shortChangelogs := make([]Spec, len(changelogs))
+				for j := range changelogs {
+					shortChangelogs[j].Author = changelogs[j].Author
+					shortChangelogs[j].Tag = changelogs[j].Tag
+					shortChangelogs[j].PublishedAt = changelogs[j].PublishedAt
+				}
+				data.Changelogs = shortChangelogs
 			}
-			data.Changelogs = shortChangelogs
-			data.Latest = shortChangelogs[0]
+			data.Latest = data.Changelogs[0]
 			data.FrontMatters = ""
 
-			if err = toJsonFile(data, filepath.Join(c.Dir, indexFileName)); err != nil {
-				fmt.Printf("creating index json file %s: %v", filepath.Join(c.Dir, "index.json"), err)
-				continue
+			if err := toJsonFile(data, indexFileName); err != nil {
+				errs = append(errs, fmt.Errorf("creating index json file %s: %w", indexFileName, err))
 			}
 
 		case nameMarkdown:
-			indexFileName := format.IndexFileName + ".md"
-			if err := toIndexMarkdownFile(data, filepath.Join(c.Dir, indexFileName), format.IndexFileTemplate); err != nil {
-				fmt.Printf("creating index markdown file %s: %v", filepath.Join(c.Dir, indexFileName), err)
-				continue
+			indexFileName := filepath.Join(c.Dir, format.IndexFileName+".md")
+			indexTemplate := format.indexTemplate(indexMarkdownTemplate, changelogMarkdownTemplate)
+			if err := toIndexMarkdownFile(data, indexFileName, indexTemplate); err != nil {
+				errs = append(errs, fmt.Errorf("creating index markdown file %s: %w", indexFileName, err))
 			}
 
 		default:
-			fmt.Printf("unknown changelog format %q", format)
-			continue
+			fmt.Printf("unknown changelog format %q\n", format.Extension)
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }

@@ -23,11 +23,9 @@ var (
 
 // Show displays various version information
 func Show() {
-	fmt.Printf("")
-	fmt.Printf("Application:\t%s", Version)
-	fmt.Printf("%s", strings.ReplaceAll(GoVersion, "go version go", "Golang     :\t"))
-	fmt.Printf("Build Time :\t%s", BuildTime)
-	fmt.Printf("")
+	fmt.Printf("Application:\t%s\n", Version)
+	fmt.Printf("%s\n", strings.TrimSpace(strings.ReplaceAll(GoVersion, "go version go", "Golang     :\t")))
+	fmt.Printf("Build Time :\t%s\n", BuildTime)
 }
 
 // IsGreaterThan test if an updatecli manifest required version is greater or equal to the current updatecli binary version

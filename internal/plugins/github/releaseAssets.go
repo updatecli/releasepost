@@ -37,7 +37,7 @@ type releaseAssetEdge struct {
 }
 
 type queriedReleaseAsset struct {
-	ReleaseAssets releaseAssetsConnection `graphql:"releaseAssets(last: 2, before: $before)"`
+	ReleaseAssets releaseAssetsConnection `graphql:"releaseAssets(last: 100, before: $before)"`
 	Name          string
 	Url           string
 }
@@ -62,11 +62,11 @@ func (g *Github) getReleaseAssets(versionName string) ([]releaseAssetNode, error
 	for {
 		err := g.client.Query(context.Background(), &query, variables)
 		if err != nil {
-			fmt.Printf("\t %s", err)
+			fmt.Printf("\t%s\n", err)
 			return nil, err
 		}
 
-		query.RateLimit.Show()
+		g.rateLimit.add(query.RateLimit)
 
 		for i := len(query.Repository.Release.ReleaseAssets.Edges) - 1; i >= 0; i-- {
 			node := query.Repository.Release.ReleaseAssets.Edges[i]

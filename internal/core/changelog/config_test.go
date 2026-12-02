@@ -99,9 +99,10 @@ func TestConfigSanitize(t *testing.T) {
 
 func TestConfigFormatSanitize(t *testing.T) {
 	tests := []struct {
-		name   string
-		format ConfigFormat
-		want   ConfigFormat
+		name    string
+		format  ConfigFormat
+		want    ConfigFormat
+		wantErr string
 	}{
 		{
 			name:   "empty format gets defaults",
@@ -127,12 +128,39 @@ func TestConfigFormatSanitize(t *testing.T) {
 				IndexFrontMatters: "ifm",
 			},
 		},
+		{
+			name:   "release layout keeps the index default name",
+			format: ConfigFormat{Layout: LayoutRelease},
+			want:   ConfigFormat{Extension: "markdown", IndexFileName: "index", Layout: LayoutRelease},
+		},
+		{
+			name:   "changelog layout defaults the file name to CHANGELOG",
+			format: ConfigFormat{Layout: LayoutChangelog},
+			want:   ConfigFormat{Extension: "markdown", IndexFileName: "CHANGELOG", Layout: LayoutChangelog},
+		},
+		{
+			name:   "changelog layout keeps an explicit file name",
+			format: ConfigFormat{Layout: LayoutChangelog, IndexFileName: "HISTORY"},
+			want:   ConfigFormat{Extension: "markdown", IndexFileName: "HISTORY", Layout: LayoutChangelog},
+		},
+		{
+			name:    "unknown layout is rejected",
+			format:  ConfigFormat{Layout: "single"},
+			wantErr: `unknown layout "single"`,
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := tc.format
-			if err := f.Sanitize(); err != nil {
+			err := f.Sanitize()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Sanitize() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("Sanitize() unexpected error: %v", err)
 			}
 			if f != tc.want {
@@ -148,10 +176,14 @@ func TestGolden(t *testing.T) {
 	tests := []struct {
 		name      string
 		extension string
+		layout    string
 	}{
 		{name: "markdown", extension: "markdown"},
 		{name: "asciidoc", extension: "asciidoc"},
 		{name: "json", extension: "json"},
+		{name: "changelog-markdown", extension: "markdown", layout: LayoutChangelog},
+		{name: "changelog-asciidoc", extension: "asciidoc", layout: LayoutChangelog},
+		{name: "changelog-json", extension: "json", layout: LayoutChangelog},
 	}
 
 	for _, tc := range tests {
@@ -159,7 +191,7 @@ func TestGolden(t *testing.T) {
 			resetState(t)
 
 			dir := t.TempDir()
-			c := Config{Dir: dir, Formats: []ConfigFormat{{Extension: tc.extension}}}
+			c := Config{Dir: dir, Formats: []ConfigFormat{{Extension: tc.extension, Layout: tc.layout}}}
 			if err := c.Sanitize(filepath.Join(dir, "config.yaml")); err != nil {
 				t.Fatalf("Sanitize() unexpected error: %v", err)
 			}
@@ -171,7 +203,7 @@ func TestGolden(t *testing.T) {
 				t.Fatalf("SaveIndexToDisk() unexpected error: %v", err)
 			}
 
-			goldenDir := filepath.Join("testdata", "golden", tc.extension)
+			goldenDir := filepath.Join("testdata", "golden", tc.name)
 			got := listFiles(t, dir)
 
 			if *update {
@@ -234,9 +266,41 @@ func TestSaveToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "every release file template can use sprig functions",
+			formats: []ConfigFormat{
+				{Extension: "markdown", FileTemplate: "{{ .Changelog.Tag | upper }}"},
+				{Extension: "asciidoc", FileTemplate: "{{ .Changelog.Tag | upper }}"},
+			},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.md":   {"V0.1.0"},
+				"changelogs/v0.2.0.md":   {"V0.2.0"},
+				"changelogs/v0.1.0.adoc": {"V0.1.0"},
+				"changelogs/v0.2.0.adoc": {"V0.2.0"},
+			},
+		},
+		{
 			name:         "unknown format is ignored",
 			formats:      []ConfigFormat{{Extension: "rst"}},
 			wantContains: map[string][]string{},
+		},
+		{
+			name: "changelog layout generates no release file",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog},
+				{Extension: "json", Layout: LayoutChangelog},
+			},
+			wantContains: map[string][]string{},
+		},
+		{
+			name: "release files are only generated for the release layout",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog},
+				{Extension: "asciidoc", FrontMatters: "asciidoc-fm"},
+			},
+			wantContains: map[string][]string{
+				"changelogs/v0.1.0.adoc": {"asciidoc-fm"},
+				"changelogs/v0.2.0.adoc": {"asciidoc-fm"},
+			},
 		},
 		{
 			name:         "no changelog creates no file",
@@ -260,7 +324,6 @@ func TestSaveToDisk(t *testing.T) {
 			name:         "empty formats list does not panic",
 			formats:      []ConfigFormat{},
 			wantContains: map[string][]string{},
-			knownBug:     "SaveToDisk indexes c.Formats[0] and panics when formats is an empty list",
 		},
 	}
 
@@ -293,12 +356,39 @@ func TestSaveToDisk(t *testing.T) {
 
 func TestSaveIndexToDisk(t *testing.T) {
 	tests := []struct {
-		name         string
-		formats      []ConfigFormat
-		changelogs   []Spec
+		name       string
+		formats    []ConfigFormat
+		changelogs []Spec
+		// setup prepares the output directory before generating the index files.
+		setup        func(t *testing.T, dir string)
 		wantContains map[string][]string
+		wantErr      []string
 		knownBug     string
 	}{
+		{
+			name: "a failing format doesn't stop the other ones",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog, IndexFileTemplate: "{{ .Missing"},
+				{Extension: "json", Layout: LayoutChangelog, IndexFrontMatters: "{{ .Missing"},
+				{Extension: "asciidoc", Layout: LayoutChangelog},
+			},
+			wantContains: map[string][]string{
+				"CHANGELOG.adoc": {"= Changelog"},
+			},
+			wantErr: []string{"creating index markdown file", "rendering json index front matters"},
+		},
+		{
+			name:    "write errors are reported",
+			formats: []ConfigFormat{{Extension: "json", Layout: LayoutChangelog}},
+			setup: func(t *testing.T, dir string) {
+				// A directory where the file should be makes creating the file fail.
+				if err := os.Mkdir(filepath.Join(dir, "CHANGELOG.json"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantContains: map[string][]string{},
+			wantErr:      []string{"creating index json file"},
+		},
 		{
 			name:    "one index per format",
 			formats: []ConfigFormat{{Extension: "markdown"}, {Extension: "asciidoc"}, {Extension: "json", IndexFileName: "_index"}},
@@ -337,7 +427,61 @@ func TestSaveIndexToDisk(t *testing.T) {
 				"index.json": {`"Tag": "v0.2.0"`},
 				"index.md":   {"[Release 0.2.0](changelogs/v0.2.0)"},
 			},
-			knownBug: "the json case replaces data.Changelogs with stripped entries that later formats reuse",
+		},
+		{
+			name: "json index does not strip descriptions used by a later changelog",
+			formats: []ConfigFormat{
+				{Extension: "json"},
+				{Extension: "markdown", Layout: LayoutChangelog},
+			},
+			wantContains: map[string][]string{
+				"index.json":   {`"Tag": "v0.2.0"`},
+				"CHANGELOG.md": {"Second release", "<p>First release</p>"},
+			},
+		},
+		{
+			name: "changelog layout renders front matters and sprig functions",
+			formats: []ConfigFormat{{
+				Extension:         "markdown",
+				Layout:            LayoutChangelog,
+				IndexFrontMatters: "---\ntitle: Changelog\n---\n",
+			}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md": {"---\ntitle: Changelog\n---\n# Changelog\n", "## [Release 0.2.0](https://github.com/acme/app/releases/tag/v0.2.0) - 2024-02-01\n"},
+			},
+		},
+		{
+			name: "changelog layout falls back to the tag when the release has no name",
+			formats: []ConfigFormat{{
+				Extension: "markdown",
+				Layout:    LayoutChangelog,
+			}},
+			changelogs: []Spec{{Tag: "v1.0.0", Description: "Notes"}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md": {"## v1.0.0\n\nNotes\n"},
+			},
+		},
+		{
+			name: "brackets in release names are escaped in links",
+			formats: []ConfigFormat{
+				{Extension: "markdown", Layout: LayoutChangelog},
+				{Extension: "asciidoc", Layout: LayoutChangelog},
+			},
+			changelogs: []Spec{{Tag: "v1.0.0", Name: "v1.0 [beta]", URL: "https://example.com/v1.0.0"}},
+			wantContains: map[string][]string{
+				"CHANGELOG.md":   {`## [v1.0 \[beta\]](https://example.com/v1.0.0)`},
+				"CHANGELOG.adoc": {`== link:https://example.com/v1.0.0[v1.0 [beta\]]`},
+			},
+		},
+		{
+			name: "custom index template can use sprig functions",
+			formats: []ConfigFormat{{
+				Extension:         "markdown",
+				IndexFileTemplate: "{{ range .Changelogs }}{{ .Tag | upper }} {{ end }}",
+			}},
+			wantContains: map[string][]string{
+				"index.md": {"V0.2.0 V0.1.0 "},
+			},
 		},
 	}
 
@@ -359,8 +503,21 @@ func TestSaveIndexToDisk(t *testing.T) {
 				changelogs = testChangelogs
 			}
 
-			if err := c.SaveIndexToDisk(changelogs); err != nil {
+			if tc.setup != nil {
+				tc.setup(t, dir)
+			}
+
+			err := c.SaveIndexToDisk(changelogs)
+			if len(tc.wantErr) == 0 && err != nil {
 				t.Fatalf("SaveIndexToDisk() unexpected error: %v", err)
+			}
+			if len(tc.wantErr) > 0 && err == nil {
+				t.Fatalf("SaveIndexToDisk() error = nil, want %q", tc.wantErr)
+			}
+			for _, want := range tc.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("SaveIndexToDisk() error = %v, want it to contain %q", err, want)
+				}
 			}
 
 			assertFiles(t, dir, ".", tc.wantContains)

@@ -73,4 +73,12 @@ changelogs:
       versionfilter:
         kind: semver
         pattern: ~0.2
-    
+  - kind: github
+    dir: dist
+    formats:
+      # Generates a single dist/CHANGELOG.md file with every release, newest first
+      - extension: markdown
+        layout: changelog
+    spec:
+      owner: updatecli
+      repository: udash

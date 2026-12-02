@@ -9,6 +9,7 @@ import (
 	"github.com/updatecli/releasepost/internal/core/dryrun"
 	"github.com/updatecli/releasepost/internal/core/engine"
 	"github.com/updatecli/releasepost/internal/core/result"
+	"github.com/updatecli/updatecli/pkg/core/log"
 )
 
 var (
@@ -38,7 +39,7 @@ to provide more granular information about what the resulting plan contains:
 			config.ConfigFile = configFile
 			err := e.Init()
 			if err != nil {
-				fmt.Printf("Failed to initialize releasepost: %v", err)
+				fmt.Printf("Failed to initialize releasepost: %v\n", err)
 				os.Exit(2)
 			}
 
@@ -47,12 +48,12 @@ to provide more granular information about what the resulting plan contains:
 				dryrun.Enabled = true
 				fmt.Println("Dry run mode enabled, no changelog will be saved to disk")
 			}
-			err = e.Run(cleanRun)
 			if cleanRun {
-				fmt.Println("Clean run mode enabled, releasepost will remove any files not created by releasepost in changelogs directories !")
+				fmt.Println("Clean run mode enabled, files that releasepost didn't generate will be removed from the changelogs directories")
 			}
+			err = e.Run(cleanRun)
 			if err != nil {
-				fmt.Printf("Failed to run releasepost: %v", err)
+				fmt.Printf("Failed to run releasepost: %v\n", err)
 				os.Exit(1)
 			}
 
@@ -71,6 +72,11 @@ It can creates files using different formats like markdown, asciidoctor, or json
 )
 
 func init() {
+	// Updatecli packages used by releasepost, such as the version filter,
+	// log at info level for every release they process.
+	// Only keep warnings and errors so they don't drown releasepost output.
+	log.SetLevel(log.WarnLevel)
+
 	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "releasepost configuration file")
 	rootCmd.PersistentFlags().BoolVarP(&dryRun, "dry-run", "d", false, "Dry run mode")
 	rootCmd.PersistentFlags().BoolVar(&cleanRun, "clean", false, "Clean run, removes files from changelog directories not created by releasepost.")
@@ -84,7 +90,7 @@ func init() {
 // Execute executes the root command.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Printf("Failed to execute releasepost: %v", err)
+		fmt.Printf("Failed to execute releasepost: %v\n", err)
 		os.Exit(1)
 	}
 }

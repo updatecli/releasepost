@@ -164,6 +164,26 @@ func TestResultString(t *testing.T) {
 			}},
 			want: "Result\n\t* dist/a.md (created)\n\t* dist/b.md (modified)\n",
 		},
+		{
+			name: "files are sorted by path across directories",
+			result: Result{Dir: map[string]FileResults{
+				"dist/changelogs": {
+					{Path: "dist/changelogs/v0.2.0.md", State: CREATEDSTATE},
+					{Path: "dist/changelogs/v0.1.0.md", State: UNMODIFIEDSTATE},
+				},
+				"dist": {
+					{Path: "dist/index.md", State: MODIFIEDSTATE},
+				},
+				"docs": {
+					{Path: "docs/CHANGELOG.md", State: CREATEDSTATE},
+				},
+			}},
+			want: "Result\n" +
+				"\t* dist/changelogs/v0.1.0.md (unmodified)\n" +
+				"\t* dist/changelogs/v0.2.0.md (created)\n" +
+				"\t* dist/index.md (modified)\n" +
+				"\t* docs/CHANGELOG.md (created)\n",
+		},
 	}
 
 	for _, tc := range tests {
