@@ -26,7 +26,6 @@ type releaseAssetNode struct {
 
 type releaseAssetsConnection struct {
 	Edges      []releaseAssetEdge
-	Nodes      []releaseAssetNode
 	TotalCount int
 	PageInfo   PageInfo
 }
