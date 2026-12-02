@@ -63,6 +63,7 @@ __Information retrieved from link:{{ .Changelog.URL }}[here]__
 
 	// changelogAsciidocTemplate is the template used to generate a single
 	// asciidoctor changelog file, such as CHANGELOG.adoc, with every release newest first.
+	// It only trims the surrounding line breaks of a description, as leading spaces start a literal block.
 	changelogAsciidocTemplate = `{{ with .FrontMatters }}{{ . | trimSuffix "\n" }}
 {{ end }}= Changelog
 // Disclaimer: this file is generated, do not edit it manually.
@@ -73,7 +74,7 @@ __Information retrieved from link:{{ .Changelog.URL }}[here]__
 {{ .DescriptionHTML | trim }}
 ++++
 {{ else if .Description }}
-{{ .Description | trim }}
+{{ .Description | trimAll "\r\n" }}
 {{ end }}{{ end }}`
 )
 
