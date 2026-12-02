@@ -15,7 +15,7 @@ The configuration file uses the YAML format and accepts the following parameters
 
 ### Changelogs
 
-- `name` defines the changelog name to monitor. It is used to identify a changelog configuration among differentts ones.
+- `name` defines the changelog name to monitor. It is used to identify a changelog configuration among different ones.
 - `dir` defines the directory where to mirror the release note
 - `kind` defines the kind of changelog to mirror: `github` (default), `gitlab`, or `gitea`
 - `formats` defines a list of format parameters for the mirrored changelog.
@@ -27,12 +27,12 @@ The following example can be used for a HUGO website
 **Command**
 ```
 export GITHUB_TOKEN=<insert read-only token>
-releasepost --config .releaserepost.yaml
+releasepost --config .releasepost.yaml
 ```
 
 **Configuration**
 
-.releaserepost.yaml
+.releasepost.yaml
 ```
 changelogs:
   - kind: github

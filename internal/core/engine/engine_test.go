@@ -88,10 +88,13 @@ func listFiles(t *testing.T, root string) []string {
 
 func TestInit(t *testing.T) {
 	tests := []struct {
-		name        string
-		config      *string
-		wantErr     string
-		wantRunners int
+		name    string
+		config  *string
+		wantErr string
+		// wantJobs is the number of jobs, one per changelog configuration.
+		wantJobs int
+		// wantFailed is the number of jobs whose runner couldn't be created.
+		wantFailed int
 	}{
 		{
 			name:    "missing configuration file",
@@ -119,10 +122,10 @@ func TestInit(t *testing.T) {
       owner: acme
       repository: lib
 `),
-			wantRunners: 2,
+			wantJobs: 2,
 		},
 		{
-			name: "invalid changelogs are skipped",
+			name: "invalid changelogs are kept with their error",
 			config: ptr(`changelogs:
   - kind: unknown
   - kind: github
@@ -133,13 +136,17 @@ func TestInit(t *testing.T) {
       owner: acme
       repository: app
 `),
-			wantRunners: 1,
+			wantJobs:   3,
+			wantFailed: 2,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resetState(t)
+			// Runners are only created when the GitHub token is set.
+			t.Setenv("RELEASEPOST_GITHUB_TOKEN", "")
+			t.Setenv("GITHUB_TOKEN", "test-token")
 
 			config.ConfigFile = filepath.Join(t.TempDir(), "releasepost.yaml")
 			if tc.config != nil {
@@ -157,8 +164,23 @@ func TestInit(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Init() unexpected error: %v", err)
 			}
-			if len(e.runners) != tc.wantRunners {
-				t.Errorf("len(runners) = %d, want %d", len(e.runners), tc.wantRunners)
+			if len(e.jobs) != tc.wantJobs {
+				t.Fatalf("len(jobs) = %d, want %d", len(e.jobs), tc.wantJobs)
+			}
+			failed := 0
+			for i, j := range e.jobs {
+				if j.config != &e.config.Changelogs[i] {
+					t.Errorf("job %d is not paired with changelog configuration %d", i, i)
+				}
+				if (j.err != nil) != (j.runner == nil) {
+					t.Errorf("job %d: err = %v, runner = %v, want exactly one set", i, j.err, j.runner)
+				}
+				if j.err != nil {
+					failed++
+				}
+			}
+			if failed != tc.wantFailed {
+				t.Errorf("failed jobs = %d, want %d", failed, tc.wantFailed)
 			}
 		})
 	}
@@ -166,10 +188,10 @@ func TestInit(t *testing.T) {
 
 func TestRun(t *testing.T) {
 	tests := []struct {
-		name    string
+		name string
+		// runners holds the runner of each changelog configuration,
+		// nil when the runner couldn't be created by Init.
 		runners []runner.Runner
-		// configs is the number of changelog configurations, defaults to len(runners).
-		configs int
 		// formats is used by every changelog configuration, defaults to the sanitized default.
 		formats []changelog.ConfigFormat
 		// untracked lists files present in the first changelog dir before running.
@@ -179,7 +201,7 @@ func TestRun(t *testing.T) {
 		wantFiles map[int][]string
 		// wantStates maps a path, relative to the root temp dir, to its result state.
 		wantStates map[string]string
-		knownBug   string
+		wantErr    bool
 	}{
 		{
 			name:    "changelogs and index are generated",
@@ -207,6 +229,7 @@ func TestRun(t *testing.T) {
 				"1/changelogs/v0.2.0.md": result.CREATEDSTATE,
 				"1/index.md":             result.CREATEDSTATE,
 			},
+			wantErr: true,
 		},
 		{
 			name:       "a runner without changelog generates nothing",
@@ -271,53 +294,56 @@ func TestRun(t *testing.T) {
 				"0/changelogs/v0.2.0.md":   result.CREATEDSTATE,
 				"0/index.md":               result.CREATEDSTATE,
 			},
+			wantErr: true,
 		},
 		{
-			// Init skips changelogs whose runner cannot be created, which leaves
-			// fewer runners than changelog configurations.
-			name:    "changelogs without a runner are skipped",
-			runners: []runner.Runner{fakeRunner{changelogs: testChangelogs[:1]}},
-			configs: 2,
+			// The changelogs following one without runner must still be
+			// written to their own directory.
+			name:    "a changelog without runner does not shift the others",
+			runners: []runner.Runner{nil, fakeRunner{changelogs: testChangelogs[:1]}, nil},
 			wantFiles: map[int][]string{
 				0: {},
 				1: {"changelogs/v0.2.0.md", "index.md"},
+				2: {},
 			},
 			wantStates: map[string]string{
 				"1/changelogs/v0.2.0.md": result.CREATEDSTATE,
 				"1/index.md":             result.CREATEDSTATE,
 			},
-			knownBug: "Run indexes e.runners with the changelog index, so runners are misaligned or out of range",
+			wantErr: true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.knownBug != "" {
-				t.Skip("known bug: " + tc.knownBug)
-			}
 			resetState(t)
 
 			root := t.TempDir()
-			configs := tc.configs
-			if configs == 0 {
-				configs = len(tc.runners)
-			}
 
-			e := Engine{runners: tc.runners}
-			for i := range configs {
+			e := Engine{}
+			for i := range tc.runners {
 				c := changelog.Config{Dir: filepath.Join(root, string(rune('0'+i))), Formats: tc.formats}
 				if err := c.Sanitize(filepath.Join(root, "releasepost.yaml")); err != nil {
 					t.Fatalf("Sanitize() unexpected error: %v", err)
 				}
 				e.config.Changelogs = append(e.config.Changelogs, c)
 			}
+			// Jobs are created once every configuration is appended,
+			// as appending may move the configurations they point to.
+			for i, r := range tc.runners {
+				j := job{config: &e.config.Changelogs[i], position: i + 1, runner: r}
+				if r == nil {
+					j.err = errRunner
+				}
+				e.jobs = append(e.jobs, j)
+			}
 
 			for _, f := range tc.untracked {
 				writeFile(t, filepath.Join(e.config.Changelogs[0].Dir, f), "old")
 			}
 
-			if err := e.Run(tc.clean); err != nil {
-				t.Fatalf("Run() unexpected error: %v", err)
+			if err := e.Run(tc.clean); (err != nil) != tc.wantErr {
+				t.Fatalf("Run() error = %v, wantErr %v", err, tc.wantErr)
 			}
 
 			for i, want := range tc.wantFiles {

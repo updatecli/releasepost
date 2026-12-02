@@ -63,10 +63,10 @@ to provide more granular information about what the resulting plan contains:
 		Short: "releasepost is a release note town crier",
 		Long: `
 releasepost is a release note town crier.
-It retrieves release notes from a third location, like a GitHub release,
-and then copy them locally to your directory of choice.
-It creates one file per release note version and an index file.
-It can creates files using different formats like markdown, asciidoctor, or json.
+It retrieves release notes published on GitHub, GitLab, or a Gitea compatible forge,
+and copies them locally to your directory of choice.
+It creates either one file per release plus an index file, or a single changelog
+file such as CHANGELOG.md, in markdown, asciidoctor, or json.
 `,
 	}
 )
