@@ -2,6 +2,10 @@ package version
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +58,70 @@ func TestIsGreaterThan(t *testing.T) {
 			t.Errorf("Unexpected result for %v, got %v", d, result)
 		}
 
+	}
+}
+
+// captureStdout returns what fn writes to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	previous := os.Stdout
+	os.Stdout = w
+	t.Cleanup(func() { os.Stdout = previous })
+
+	fn()
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(out)
+}
+
+// Show must describe the platform running the binary, not the one that built it.
+func TestShow(t *testing.T) {
+	Version = "1.2.3"
+	BuildTime = "2026-12-02T00:00:00Z"
+	t.Cleanup(func() {
+		Version = ""
+		BuildTime = ""
+	})
+
+	out := captureStdout(t, Show)
+
+	testCases := []struct {
+		name string
+		want string
+	}{
+		{
+			name: "application version",
+			want: "Application:\t1.2.3",
+		},
+		{
+			name: "runtime go version and platform",
+			want: "Golang     :\t" + strings.TrimPrefix(runtime.Version(), "go") + " " + runtime.GOOS + "/" + runtime.GOARCH,
+		},
+		{
+			name: "build time",
+			want: "Build Time :\t2026-12-02T00:00:00Z",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if !strings.Contains(out, tc.want) {
+				t.Errorf("want output containing %q, got:\n%s", tc.want, out)
+			}
+		})
 	}
 }

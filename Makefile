@@ -1,6 +1,3 @@
-GOVERSION=$(shell go version)
-export GOVERSION
-
 DOCKER_BUILDKIT=1
 export DOCKER_BUILDKIT
 

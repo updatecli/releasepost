@@ -2,6 +2,7 @@ package version
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	sv "github.com/Masterminds/semver/v3"
@@ -14,9 +15,6 @@ var (
 	// BuildTime contains application build time
 	BuildTime string
 
-	// GoVersion contains the golang version uses to build this binary
-	GoVersion string
-
 	// DisableDevWarning is used to identify if we already notify that we use a dev version
 	isDevWarningDisabled bool
 )
@@ -24,7 +22,9 @@ var (
 // Show displays various version information
 func Show() {
 	fmt.Printf("Application:\t%s\n", Version)
-	fmt.Printf("%s\n", strings.TrimSpace(strings.ReplaceAll(GoVersion, "go version go", "Golang     :\t")))
+	// runtime describes the binary that is running, whereas a build time value
+	// would describe the host that cross compiled it.
+	fmt.Printf("Golang     :\t%s %s/%s\n", strings.TrimPrefix(runtime.Version(), "go"), runtime.GOOS, runtime.GOARCH)
 	fmt.Printf("Build Time :\t%s\n", BuildTime)
 }
 
