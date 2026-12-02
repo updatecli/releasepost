@@ -9,6 +9,7 @@ import (
 	"github.com/shurcooL/githubv4"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
+	"github.com/updatecli/releasepost/internal/plugins/release"
 )
 
 /*
@@ -65,15 +66,15 @@ type user struct {
 /*
 changelog returns the changelog of a release found by searchReleases
 */
-func (g *Github) changelog(release releaseNode) (*changelog.Spec, error) {
+func (g *Github) changelog(node releaseNode) (*changelog.Spec, error) {
 
-	versionName := release.TagName
+	versionName := node.TagName
 
 	fmt.Printf("Looking for release information related to version %s from %s/%s\n", versionName, g.Spec.Owner, g.Spec.Repository)
 	var query changelogQuery
 
 	variables := map[string]interface{}{
-		varID: githubv4.ID(release.ID),
+		varID: githubv4.ID(node.ID),
 	}
 
 	err := g.client.Query(context.Background(), &query, variables)
@@ -93,7 +94,7 @@ func (g *Github) changelog(release releaseNode) (*changelog.Spec, error) {
 		return nil, fmt.Errorf("no GitHub Release found for %s on %q", versionName, URL)
 	}
 
-	assets, err := g.getReleaseAssets(release)
+	assets, err := g.getReleaseAssets(node)
 	if err != nil {
 		return nil, fmt.Errorf("unable to retrieve assets for %s on %q: %w", versionName, URL, err)
 	}
@@ -109,7 +110,7 @@ func (g *Github) changelog(release releaseNode) (*changelog.Spec, error) {
 	}
 
 	return &changelog.Spec{
-		Author:          author(query.Node.Release.Author.Name, query.Node.Release.Author.Login),
+		Author:          release.Author(query.Node.Release.Author.Name, query.Node.Release.Author.Login),
 		Assets:          releaseAssets,
 		Description:     query.Node.Release.Description,
 		DescriptionHTML: query.Node.Release.DescriptionHTML,

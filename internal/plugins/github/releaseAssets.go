@@ -44,9 +44,9 @@ type queriedReleaseAsset struct {
 /*
 getReleaseAssets returns a list of assets for a given release
 */
-func (g *Github) getReleaseAssets(release releaseNode) ([]releaseAssetNode, error) {
+func (g *Github) getReleaseAssets(node releaseNode) ([]releaseAssetNode, error) {
 
-	versionName := release.TagName
+	versionName := node.TagName
 
 	results := []releaseAssetNode{}
 
@@ -54,7 +54,7 @@ func (g *Github) getReleaseAssets(release releaseNode) ([]releaseAssetNode, erro
 	var query releaseAssetsQuery
 
 	variables := map[string]interface{}{
-		varID:     githubv4.ID(release.ID),
+		varID:     githubv4.ID(node.ID),
 		varBefore: (*githubv4.String)(nil),
 	}
 
