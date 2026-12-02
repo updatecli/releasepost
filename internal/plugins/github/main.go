@@ -20,6 +20,9 @@ const (
 	varRepository = "repository"
 	varTagName    = "tagName"
 	varBefore     = "before"
+
+	// githubComGraphQLEndpoint is the GraphQL API endpoint of github.com
+	githubComGraphQLEndpoint = "https://api.github.com/graphql"
 )
 
 /*
@@ -75,6 +78,12 @@ func New(s interface{}) (*Github, error) {
 	if !strings.HasPrefix(newSpec.URL, "https://") && !strings.HasPrefix(newSpec.URL, "http://") {
 		newSpec.URL = "https://" + newSpec.URL
 	}
+	newSpec.URL = strings.TrimSuffix(newSpec.URL, "/")
+
+	endpoint, err := graphqlEndpoint(newSpec.URL)
+	if err != nil {
+		return &Github{}, err
+	}
 
 	filter, err := release.NewFilter(newSpec.TypeFilter, newSpec.VersionFilter)
 	if err != nil {
@@ -92,19 +101,28 @@ func New(s interface{}) (*Github, error) {
 		filter: filter,
 	}
 
-	if strings.HasSuffix(newSpec.URL, "github.com") {
-		g.client = githubv4.NewClient(httpClient)
-	} else {
-		// For GH enterprise the GraphQL API path is /api/graphql
-		// Cf https://docs.github.com/en/enterprise-cloud@latest/graphql/guides/managing-enterprise-accounts#3-setting-up-insomnia-to-use-the-github-graphql-api-with-enterprise-accounts
-		graphqlURL, err := url.JoinPath(newSpec.URL, "/api/graphql")
-		if err != nil {
-			return nil, err
-		}
-		g.client = githubv4.NewEnterpriseClient(graphqlURL, httpClient)
-	}
+	g.client = githubv4.NewEnterpriseClient(endpoint, httpClient)
 
 	return &g, nil
+}
+
+/*
+graphqlEndpoint returns the GraphQL API endpoint of the GitHub instance at instanceURL.
+*/
+func graphqlEndpoint(instanceURL string) (string, error) {
+	u, err := url.Parse(instanceURL)
+	if err != nil {
+		return "", fmt.Errorf("parsing GitHub url %q: %w", instanceURL, err)
+	}
+
+	switch strings.ToLower(u.Hostname()) {
+	case "github.com", "api.github.com":
+		return githubComGraphQLEndpoint, nil
+	}
+
+	// For GH enterprise the GraphQL API path is /api/graphql
+	// Cf https://docs.github.com/en/enterprise-cloud@latest/graphql/guides/managing-enterprise-accounts#3-setting-up-insomnia-to-use-the-github-graphql-api-with-enterprise-accounts
+	return url.JoinPath(instanceURL, "/api/graphql")
 }
 
 /*

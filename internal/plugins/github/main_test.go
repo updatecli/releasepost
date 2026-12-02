@@ -202,6 +202,16 @@ func TestNew(t *testing.T) {
 			wantReleaseType: ReleaseType{Release: true},
 		},
 		{
+			name: "trailing slash is removed",
+			spec: map[string]any{"owner": "acme", "repository": "app", "url": "https://github.com/"},
+			wantSpec: Spec{
+				Owner:      "acme",
+				Repository: "app",
+				URL:        "https://github.com",
+			},
+			wantReleaseType: ReleaseType{Release: true},
+		},
+		{
 			name: "http url is kept",
 			spec: map[string]any{"owner": "acme", "repository": "app", "url": "http://ghe.local"},
 			wantSpec: Spec{
@@ -277,6 +287,35 @@ func TestNew(t *testing.T) {
 			}
 			if g.client == nil {
 				t.Errorf("client is nil")
+			}
+		})
+	}
+}
+
+func TestGraphqlEndpoint(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{name: "github.com", url: "https://github.com", want: githubComGraphQLEndpoint},
+		{name: "github.com with a trailing slash", url: "https://github.com/", want: githubComGraphQLEndpoint},
+		{name: "github.com in upper case", url: "https://GitHub.com", want: githubComGraphQLEndpoint},
+		{name: "github.com api", url: "https://api.github.com", want: githubComGraphQLEndpoint},
+		{name: "enterprise", url: "https://ghe.example.com", want: "https://ghe.example.com/api/graphql"},
+		{name: "enterprise with a trailing slash", url: "https://ghe.example.com/", want: "https://ghe.example.com/api/graphql"},
+		{name: "enterprise ending with github.com", url: "https://notgithub.com", want: "https://notgithub.com/api/graphql"},
+		{name: "enterprise on http", url: "http://ghe.local:8080", want: "http://ghe.local:8080/api/graphql"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := graphqlEndpoint(tc.url)
+			if err != nil {
+				t.Fatalf("graphqlEndpoint(%q) unexpected error: %v", tc.url, err)
+			}
+			if got != tc.want {
+				t.Errorf("graphqlEndpoint(%q) = %q, want %q", tc.url, got, tc.want)
 			}
 		})
 	}
