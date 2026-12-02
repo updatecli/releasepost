@@ -474,6 +474,17 @@ func TestSaveIndexToDisk(t *testing.T) {
 			},
 		},
 		{
+			name: "custom index templates can use the latest release",
+			formats: []ConfigFormat{
+				{Extension: "markdown", IndexFileTemplate: "latest: {{ .Latest.Tag }} {{ .Latest.Description }}"},
+				{Extension: "asciidoc", IndexFileTemplate: "latest: {{ .Latest.Tag }} {{ .Latest.Description }}"},
+			},
+			wantContains: map[string][]string{
+				"index.md":   {"latest: v0.2.0 Second release"},
+				"index.adoc": {"latest: v0.2.0 Second release"},
+			},
+		},
+		{
 			name: "custom index template can use sprig functions",
 			formats: []ConfigFormat{{
 				Extension:         "markdown",
