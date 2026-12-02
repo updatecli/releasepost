@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/mitchellh/mapstructure"
 	"github.com/updatecli/releasepost/internal/plugins/release"
@@ -17,6 +18,8 @@ type Gitlab struct {
 	Spec   Spec
 	client releaseLister
 	filter release.Filter
+	// timeout bounds each GitLab API request
+	timeout time.Duration
 }
 
 /*
@@ -58,8 +61,9 @@ func New(s any) (*Gitlab, error) {
 	}
 
 	return &Gitlab{
-		Spec:   newSpec,
-		client: (*gitlab.Client)(client).Releases,
-		filter: filter,
+		Spec:    newSpec,
+		client:  (*gitlab.Client)(client).Releases,
+		filter:  filter,
+		timeout: requestTimeout,
 	}, nil
 }

@@ -1,7 +1,9 @@
 package gitlab
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/updatecli/releasepost/internal/core/changelog"
 	"github.com/updatecli/releasepost/internal/plugins/release"
@@ -11,6 +13,9 @@ import (
 const (
 	// pageSize is the number of releases requested per page, the GitLab maximum.
 	pageSize = 100
+	// requestTimeout is the maximum duration of a GitLab API request,
+	// so a stalled connection doesn't block releasepost forever.
+	requestTimeout = 60 * time.Second
 )
 
 /*
@@ -62,7 +67,7 @@ func (g Gitlab) listReleases() ([]*gitlab.Release, error) {
 
 	var releases []*gitlab.Release
 	for {
-		page, resp, err := g.client.ListReleases(g.Spec.Owner+"/"+g.Spec.Repository, opt)
+		page, resp, err := g.listPage(opt)
 		if err != nil {
 			return nil, err
 		}
@@ -78,6 +83,16 @@ func (g Gitlab) listReleases() ([]*gitlab.Release, error) {
 		}
 		opt.Page = resp.NextPage
 	}
+}
+
+/*
+listPage returns one page of releases, giving up once the request timeout is reached.
+*/
+func (g Gitlab) listPage(opt *gitlab.ListReleasesOptions) ([]*gitlab.Release, *gitlab.Response, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), g.timeout)
+	defer cancel()
+
+	return g.client.ListReleases(g.Spec.Owner+"/"+g.Spec.Repository, opt, gitlab.WithContext(ctx))
 }
 
 /*

@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -408,5 +409,42 @@ func TestRunWithServer(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRunTimeout checks that a GitLab API request which never gets an answer
+// fails once the request timeout is reached instead of blocking forever.
+func TestRunTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	for _, e := range []string{"GITLAB_TOKEN", "CI_SERVER_URL", "CI_PROJECT_PATH"} {
+		t.Setenv(e, "")
+	}
+
+	g, err := New(map[string]any{"owner": "group", "repository": "app", "url": server.URL})
+	if err != nil {
+		t.Fatalf("New() unexpected error: %v", err)
+	}
+	if g.timeout != requestTimeout {
+		t.Errorf("timeout = %v, want %v", g.timeout, requestTimeout)
+	}
+	g.timeout = 50 * time.Millisecond
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := g.Run()
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Run() error = %v, want %v", err, context.DeadlineExceeded)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run() didn't return once the request timed out")
 	}
 }
