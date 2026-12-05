@@ -9,7 +9,7 @@ require (
 	github.com/google/go-github/v93 v93.0.0
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/spf13/cobra v1.10.2
-	github.com/updatecli/updatecli v0.125.0
+	github.com/updatecli/updatecli v0.126.0
 	gitlab.com/gitlab-org/api/client-go v1.46.0
 	gopkg.in/yaml.v3 v3.0.1
 )
