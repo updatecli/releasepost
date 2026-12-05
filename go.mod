@@ -9,7 +9,7 @@ require (
 	github.com/google/go-github/v93 v93.0.0
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/spf13/cobra v1.10.2
-	github.com/updatecli/updatecli v0.125.0
+	github.com/updatecli/updatecli v0.126.0
 	gitlab.com/gitlab-org/api/client-go v1.46.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -31,7 +31,7 @@ require (
 	github.com/clipperhouse/stringish v0.1.1 // indirect
 	github.com/clipperhouse/uax29/v2 v2.5.0 // indirect
 	github.com/davidmz/go-pageant v1.0.2 // indirect
-	github.com/drone/go-scm v1.42.22 // indirect
+	github.com/drone/go-scm v1.42.23 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
