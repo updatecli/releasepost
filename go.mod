@@ -31,7 +31,7 @@ require (
 	github.com/clipperhouse/stringish v0.1.1 // indirect
 	github.com/clipperhouse/uax29/v2 v2.5.0 // indirect
 	github.com/davidmz/go-pageant v1.0.2 // indirect
-	github.com/drone/go-scm v1.42.22 // indirect
+	github.com/drone/go-scm v1.42.23 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
