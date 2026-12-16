@@ -3,7 +3,7 @@ module github.com/updatecli/releasepost
 go 1.27.4
 
 require (
-	gitea.dev/sdk v1.5.1
+	gitea.dev/sdk v1.5.2
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/google/go-github/v93 v93.0.0
