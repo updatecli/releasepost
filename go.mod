@@ -1,6 +1,6 @@
 module github.com/updatecli/releasepost
 
-go 1.27.4
+go 1.27.5
 
 require (
 	gitea.dev/sdk v1.5.2
